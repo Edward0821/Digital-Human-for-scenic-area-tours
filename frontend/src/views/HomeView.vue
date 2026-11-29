@@ -1,22 +1,91 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+/**
+ * 首页（第十二周任务 B2/B3 改造）：
+ * - 热门景点卡片：挂行为埋点（expose 曝光 / click 点击 / like 点赞——画像路；
+ *   点赞的审计路走后端 AOP 操作日志，两路口径不混）
+ * - "猜你想看"推荐位：定时器每 30s 调 REC-1 推荐接口（Flink 画像），
+ *   没数据就隐藏整个卡片（不能显示空壳）；Flink 未上线前接口空数组 → 自动隐藏
+ * - 停留时长由 utils/track.js 的路由守卫统一结算（stay 事件），此处不重复埋
+ */
+import { onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { getHealth } from '../api/health'
+import { http } from '../api/http'
+import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike } from '../utils/track'
 
+const router = useRouter()
 const question = ref('')
 const health = ref(null)
 
+// ---- 热门景点卡片（语料库乐山大佛篇目对应的核心景点） ----
+const spots = [
+  { itemId: 'ldf-buddha', name: '乐山大佛', desc: '通高 71 米，世界最高大古代弥勒石刻坐像' },
+  { itemId: 'lingyun-temple', name: '凌云寺', desc: '大佛头部右侧的千年古刹' },
+  { itemId: 'wuyou-temple', name: '乌尤寺', desc: '乌尤山上的唐代名寺' },
+  { itemId: 'mahao-caves', name: '麻浩崖墓', desc: '东汉崖墓博物馆' },
+  { itemId: 'lingbao-pagoda', name: '灵宝塔', desc: '凌云山巅的唐代砖塔' },
+  { itemId: 'boat-view', name: '游船观佛', desc: '江上远观大佛全貌与三江汇流' },
+]
+
+function enterHome() {
+  // 卡片曝光：进入首页即上报（Flink 画像的"看过什么"信号）
+  for (const s of spots) trackExpose(s.itemId)
+}
+
+// ---- 猜你想看（REC-1，30s 轮询；无画像/接口未上线 → 空数组 → 隐藏空壳） ----
+const recommends = ref([])
+let recTimer = null
+
+function normalizeRec(list) {
+  // 兼容两种出参：[{itemId,score}] 数组 或 ["itemId"] 字符串数组
+  return (list || [])
+    .map((it) => (typeof it === 'string' ? { itemId: it } : it))
+    .filter((it) => it && it.itemId)
+    .slice(0, 6)
+}
+
+async function loadRecommends() {
+  try {
+    const { data: res } = await http.get('/recommend', {
+      params: { sessionId: getTrackSessionId(), size: 6 },
+    })
+    recommends.value = normalizeRec(res.data)
+  } catch {
+    recommends.value = [] // 失败静默：推荐位直接隐藏，绝不阻塞首页
+  }
+}
+
+function startRecTimer() {
+  loadRecommends()
+  recTimer = setInterval(loadRecommends, 30000) // 每 30s 刷新推荐（配合画像更新）
+}
+
+function gotoChat(itemId, seedQuestion) {
+  trackClick(itemId)
+  router.push({ path: '/chat', query: seedQuestion ? { q: seedQuestion } : {} })
+}
+
+function likeSpot(s) {
+  trackLike(s.itemId)
+  s.liked = true
+}
+
+function send() {
+  if (!question.value.trim()) return
+  trackAsk(question.value)
+  router.push({ path: '/chat', query: { q: question.value.trim() } })
+}
+
 onMounted(async () => {
+  enterHome()
+  startRecTimer()
   try {
     health.value = await getHealth()
   } catch {
     health.value = { status: 'UNREACHABLE' }
   }
 })
-
-function send() {
-  if (!question.value.trim()) return
-  alert(`问答功能建设中，你输入了：${question.value}`)
-}
+onUnmounted(() => clearInterval(recTimer))
 </script>
 
 <template>
@@ -32,6 +101,30 @@ function send() {
         @keyup.enter="send"
       />
       <button @click="send">发送</button>
+    </div>
+
+    <!-- 猜你想看：REC-1 推荐位（空数组/失败自动隐藏，不显示空壳） -->
+    <div v-if="recommends.length" class="rec-card">
+      <h3>猜你想看 <small class="rec-hint">—— 每 30 秒按你的浏览画像刷新（Flink 兴趣计算）</small></h3>
+      <div class="rec-list">
+        <button v-for="r in recommends" :key="r.itemId" class="rec-item" @click="gotoChat(r.itemId)">
+          {{ spots.find((s) => s.itemId === r.itemId)?.name || r.itemId }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 热门景点卡片：埋点挂载点（expose 已在 mounted 上报） -->
+    <div class="spots">
+      <h3>热门景点</h3>
+      <div class="spot-grid">
+        <div v-for="s in spots" :key="s.itemId" class="spot-card" @click="gotoChat(s.itemId)">
+          <div class="spot-name">{{ s.name }}</div>
+          <div class="spot-desc">{{ s.desc }}</div>
+          <button class="spot-like" :class="{ liked: s.liked }" @click.stop="likeSpot(s)">
+            {{ s.liked ? '❤ 已赞' : '♡ 点赞' }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="health-card">
@@ -53,7 +146,7 @@ function send() {
 
 <style scoped>
 .home {
-  max-width: 720px;
+  max-width: 860px;
   margin: 0 auto;
 }
 
@@ -64,7 +157,7 @@ function send() {
 .ask-box {
   display: flex;
   gap: 8px;
-  margin: 16px 0 32px;
+  margin: 16px 0 24px;
 }
 
 .ask-box input {
@@ -82,6 +175,40 @@ function send() {
   color: #fff;
   cursor: pointer;
 }
+
+.rec-card {
+  border: 1px solid #dbe9ff;
+  background: #f2f7ff;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+}
+.rec-card h3 { margin: 0 0 10px; }
+.rec-hint { font-size: 12px; color: #8a94a6; font-weight: normal; }
+.rec-list { display: flex; gap: 8px; flex-wrap: wrap; }
+.rec-item {
+  padding: 8px 14px; border: 1px solid #bcd4f5; background: #fff; color: #2a6fdb;
+  border-radius: 18px; cursor: pointer; font-size: 13px;
+}
+.rec-item:hover { background: #2a6fdb; color: #fff; }
+
+.spots h3 { margin: 8px 0 12px; }
+.spot-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;
+  margin-bottom: 24px;
+}
+.spot-card {
+  border: 1px solid #dde3ec; border-radius: 8px; padding: 14px; cursor: pointer;
+  background: #f7f9fc; transition: box-shadow .15s;
+}
+.spot-card:hover { box-shadow: 0 2px 10px rgba(42, 111, 219, .18); }
+.spot-name { font-weight: 600; margin-bottom: 6px; }
+.spot-desc { font-size: 12px; color: #667; margin-bottom: 10px; line-height: 1.5; }
+.spot-like {
+  padding: 4px 12px; font-size: 12px; border: 1px solid #f2b3ad; background: #fff;
+  color: #d93026; border-radius: 14px; cursor: pointer;
+}
+.spot-like.liked { background: #d93026; color: #fff; }
 
 .health-card {
   border: 1px solid #dde3ec;
