@@ -14,9 +14,13 @@
  * - lastSeq 存 localStorage（key 按 sessionId 区分），刷新页面/重连后从断点继续
  * - 渲染前显式 HTML 转义（PPT P16 防 XSS——AI 生成代码最常见漏洞）
  */
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { getToken } from '../api/auth'
+import { trackAsk } from '../utils/track'
+
+const route = useRoute()
 
 // ============ 会话标识 ============
 // sessionId 持久化：刷新/重连后 lastSeq 游标才能对上同一条会话
@@ -164,23 +168,30 @@ async function scrollBottom() {
 const draft = ref('')
 const sending = ref(false)
 
-function send() {
-  const text = draft.value.trim()
-  if (!text || sending.value) return
+function send(text) {
+  const t = (text ?? draft.value).trim()
+  if (!t || sending.value) return
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    messages.value.push({ role: 'user', text, status: 'failed', clientId: null })
+    messages.value.push({ role: 'user', text: t, status: 'failed', clientId: null })
     scrollBottom()
     return
   }
   sending.value = true
+  trackAsk(t) // 行为埋点（画像路）：提问事件，失败静默不影响发送主流程
   const clientId = `${sessionId}:${++clientNo}`
   localStorage.setItem(CLIENTNO_KEY, String(clientNo))
-  messages.value.push({ role: 'user', text, status: 'sending', clientId })
-  ws.send(JSON.stringify({ type: 'chat', clientId, text }))
+  messages.value.push({ role: 'user', text: t, status: 'sending', clientId })
+  ws.send(JSON.stringify({ type: 'chat', clientId, text: t }))
   draft.value = ''
   scrollBottom()
   setTimeout(() => (sending.value = false), 300) // 简易节流防连点
 }
+
+// 首页卡片/推荐位跳转带 ?q= 预填问题：不自动发送（用户确认再发，避免误触发）
+onMounted(() => {
+  const q = route.query.q
+  if (typeof q === 'string' && q.trim()) draft.value = q.trim()
+})
 
 // ============ HTML 转义（PPT P16 防 XSS：AI 生成代码最常见漏洞） ============
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -227,9 +238,9 @@ onUnmounted(() => {
         v-model="draft"
         maxlength="500"
         placeholder="输入问题（回车发送，≤500 字）"
-        @keyup.enter="send"
+        @keyup.enter="send()"
       />
-      <button :disabled="!draft.trim() || sending" @click="send">发送</button>
+      <button :disabled="!draft.trim() || sending" @click="send()">发送</button>
     </div>
   </div>
 </template>

@@ -17,7 +17,6 @@ const BASE = 'files' // 相对全局 baseURL（/api/v1）
 
 // ================= 公共：日志 + 已上传文件列表 =================
 const logs = ref([])
-let logSeq = 0
 function log(tag, msg) {
   const t = new Date().toLocaleTimeString('zh-CN', { hour12: false })
   logs.value.unshift(`[${t}] [${tag}] ${msg}`)

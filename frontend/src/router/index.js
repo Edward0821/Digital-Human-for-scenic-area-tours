@@ -4,6 +4,7 @@ import AdminView from '../views/AdminView.vue'
 import FileView from '../views/FileView.vue'
 import LoginView from '../views/LoginView.vue'
 import PermView from '../views/PermView.vue'
+import AuditView from '../views/AuditView.vue'
 import ChatView from '../views/ChatView.vue'
 import { isLoggedIn, isAdmin } from '../api/auth'
 
@@ -41,6 +42,13 @@ const router = createRouter({
       name: 'perm',
       component: PermView,
       meta: { requiresAdmin: true }, // 权限管理页仅 ADMIN（第九周：服务端校验为主，前端守卫是体验层）
+    },
+    {
+      // 审计中心三页面（第十二周任务 B1）：仅 ADMIN，守卫与 /perm 同款
+      path: '/audit',
+      name: 'audit',
+      component: AuditView,
+      meta: { requiresAdmin: true },
     },
   ],
 })
