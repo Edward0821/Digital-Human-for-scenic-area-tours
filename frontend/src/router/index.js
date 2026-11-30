@@ -52,10 +52,11 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
-      // 数据大屏（第十二周任务二 · 前端位 D）：管理员侧，路由守卫后续由组长统一加
+      // 数据大屏（第十二周任务二 · 前端位 D）：管理员侧；守卫已统一（RPT-3/4 后端本就是 ADMIN）
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
+      meta: { requiresAdmin: true },
     },
   ],
 })
