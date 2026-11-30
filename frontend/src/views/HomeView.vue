@@ -11,25 +11,26 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getHealth } from '../api/health'
 import { http } from '../api/http'
-import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike } from '../utils/track'
+import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike, trackUnlike } from '../utils/track'
 
 const router = useRouter()
 const question = ref('')
 const health = ref(null)
 
 // ---- 热门景点卡片（语料库乐山大佛篇目对应的核心景点） ----
-const spots = [
-  { itemId: 'ldf-buddha', name: '乐山大佛', desc: '通高 71 米，世界最高大古代弥勒石刻坐像' },
-  { itemId: 'lingyun-temple', name: '凌云寺', desc: '大佛头部右侧的千年古刹' },
-  { itemId: 'wuyou-temple', name: '乌尤寺', desc: '乌尤山上的唐代名寺' },
-  { itemId: 'mahao-caves', name: '麻浩崖墓', desc: '东汉崖墓博物馆' },
-  { itemId: 'lingbao-pagoda', name: '灵宝塔', desc: '凌云山巅的唐代砖塔' },
-  { itemId: 'boat-view', name: '游船观佛', desc: '江上远观大佛全貌与三江汇流' },
-]
+// ref 包一层：liked 状态要驱动按钮重渲染（普通数组改动不触发视图更新）
+const spots = ref([
+  { itemId: 'ldf-buddha', name: '乐山大佛', desc: '通高 71 米，世界最高大古代弥勒石刻坐像', liked: false },
+  { itemId: 'lingyun-temple', name: '凌云寺', desc: '大佛头部右侧的千年古刹', liked: false },
+  { itemId: 'wuyou-temple', name: '乌尤寺', desc: '乌尤山上的唐代名寺', liked: false },
+  { itemId: 'mahao-caves', name: '麻浩崖墓', desc: '东汉崖墓博物馆', liked: false },
+  { itemId: 'lingbao-pagoda', name: '灵宝塔', desc: '凌云山巅的唐代砖塔', liked: false },
+  { itemId: 'boat-view', name: '游船观佛', desc: '江上远观大佛全貌与三江汇流', liked: false },
+])
 
 function enterHome() {
   // 卡片曝光：进入首页即上报（Flink 画像的"看过什么"信号）
-  for (const s of spots) trackExpose(s.itemId)
+  for (const s of spots.value) trackExpose(s.itemId)
 }
 
 // ---- 猜你想看（REC-1，30s 轮询；无画像/接口未上线 → 空数组 → 隐藏空壳） ----
@@ -66,8 +67,10 @@ function gotoChat(itemId, seedQuestion) {
 }
 
 function likeSpot(s) {
-  trackLike(s.itemId)
-  s.liked = true
+  // 点赞/取消点赞都是即时本地状态切换（0 网络等待），事件异步上报走画像路
+  s.liked = !s.liked
+  if (s.liked) trackLike(s.itemId)
+  else trackUnlike(s.itemId)
 }
 
 function send() {
