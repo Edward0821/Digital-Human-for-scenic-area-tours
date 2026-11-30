@@ -23,8 +23,9 @@ if (!sessionId) {
   localStorage.setItem(SESSION_KEY, sessionId)
 }
 
-/** 事件类型白名单（expose/click/stay/like/favorite 见契约 B2 口径，ask=提问事件；like/favorite 与操作日志双路分记） */
-const EVENT_TYPES = ['expose', 'click', 'stay', 'like', 'favorite', 'ask']
+/** 事件类型白名单（expose/click/stay/like/favorite 见契约 B2 口径，ask=提问事件，unlike=取消点赞；
+ *  like/unlike/favorite 与操作日志双路分记） */
+const EVENT_TYPES = ['expose', 'click', 'stay', 'like', 'unlike', 'favorite', 'ask']
 
 // ---- 批量缓冲 ----
 const FLUSH_SIZE = 10
@@ -159,6 +160,11 @@ export function trackClick(itemId) {
 /** 点赞（画像路，与 AOP 操作日志互为两路） */
 export function trackLike(itemId) {
   push('like', itemId)
+}
+
+/** 取消点赞（画像路：负向信号，兴趣权重应下降） */
+export function trackUnlike(itemId) {
+  push('unlike', itemId)
 }
 
 /** 收藏（画像路） */
