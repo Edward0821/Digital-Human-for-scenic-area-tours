@@ -541,5 +541,5 @@ Packer.toBuffer(doc).then((buf) => {
   const out = process.argv[2] || path.join(__dirname, "第7组-景区导览服务AI数字人系统接口设计说明书.docx");
   fs.writeFileSync(out, buf);
   console.log("已生成：" + out);
-  console.log(`接口数：${operations.length}（应为 53）；模块数：${tagOrder.length}（应为 12）；数据模型：${schemaSeq} 个；鉴权映射命中：${Object.keys(summaryMap).length} 条`);
+  console.log(`接口数：${operations.length}（应为 56）；模块数：${tagOrder.length}（应为 12）；数据模型：${schemaSeq} 个；鉴权映射命中：${Object.keys(summaryMap).length} 条`);
 });

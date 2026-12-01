@@ -66,11 +66,43 @@ function gotoChat(itemId, seedQuestion) {
   router.push({ path: '/chat', query: seedQuestion ? { q: seedQuestion } : {} })
 }
 
-function likeSpot(s) {
-  // 点赞/取消点赞都是即时本地状态切换（0 网络等待），事件异步上报走画像路
-  s.liked = !s.liked
-  if (s.liked) trackLike(s.itemId)
-  else trackUnlike(s.itemId)
+async function likeSpot(s) {
+  if (s.liking) return // 防连点
+  s.liking = true
+  const next = !s.liked
+  try {
+    // 审计路：点赞/取消走后端写接口（SPOT-3/4）——AOP 切面落操作日志 + Redis Set 持久化点赞态
+    if (next) {
+      await http.post(`/scenic-spots/${s.itemId}/like`, null, {
+        params: { sessionId: getTrackSessionId() },
+      })
+    } else {
+      await http.delete(`/scenic-spots/${s.itemId}/like`, {
+        params: { sessionId: getTrackSessionId() },
+      })
+    }
+    s.liked = next // 服务端成功才切状态（失败保持原态，见 catch）
+    if (next) trackLike(s.itemId) // 画像路：与审计路双路分记，口径不混
+    else trackUnlike(s.itemId)
+  } catch {
+    // 点赞失败要可见（这是主业务，与埋点的静默不同）：按钮抖回原态
+    s.liked = false
+  } finally {
+    s.liking = false
+  }
+}
+
+async function loadLikes() {
+  // 恢复"已赞"状态（刷新不丢）：SPOT-5 返回当前主体赞过的 itemId 集合
+  try {
+    const { data: res } = await http.get('/scenic-spots/likes', {
+      params: { sessionId: getTrackSessionId() },
+    })
+    const likedSet = new Set(res.data?.list || [])
+    for (const s of spots.value) s.liked = likedSet.has(s.itemId)
+  } catch {
+    /* 接口未就绪/失败：默认未赞，不阻塞首页 */
+  }
 }
 
 function send() {
@@ -82,6 +114,7 @@ function send() {
 onMounted(async () => {
   enterHome()
   startRecTimer()
+  loadLikes() // 恢复已赞状态（刷新不丢，SPOT-5）
   try {
     health.value = await getHealth()
   } catch {
