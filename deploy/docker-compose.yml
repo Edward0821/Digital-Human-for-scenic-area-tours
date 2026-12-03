@@ -25,13 +25,19 @@ services:
       - "127.0.0.1:3308:3306"
 
   scenic-redis:
-    image: redis:7-alpine
+    # Redis 8 开源版原生内置 RediSearch 向量引擎（G1 spike 定案，RAG 用）；
+    # 走 DaoCloud 镜像源（docker.io 直连被墙）。协议兼容 7，Sa-Token 键不受影响
+    image: docker.m.daocloud.io/library/redis:8.0
     container_name: scenic-redis
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 12
+    # 仅回环绑定：本机开发连它（RAG FT.SEARCH 要 RediSearch 模块，禅道自带 6.2 没有）；
+    # 6380 避开本机 6379（禅道 Redis 占用）。容器间互访仍走 service name scenic-redis:6379
+    ports:
+      - "127.0.0.1:6380:6379"
 
   scenic-backend:
     build:
