@@ -78,6 +78,10 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
+        <!-- ES 全文搜索（第十三周）：不用 elasticsearch-java 官方客户端——其传递依赖在国内
+             镜像（alimaven）下载失败/构件残缺（8.15.0 缺 transport.restclient 实现类）。
+             改用 Spring 6.1 自带 RestClient 直调 ES REST API（9200），DSL JSON 直译自
+             Kibana 演示脚本，答辩可直接对着请求体讲倒排检索原理。IK 分词由 scenic-es 镜像自带 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
