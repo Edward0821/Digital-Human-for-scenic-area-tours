@@ -12,7 +12,7 @@ Nginx（scenic-web 容器）
   ├─ 静：/            → Vue3 构建产物（容器内静态文件，7 天缓存）
   └─ 动：/api/**      → 反代 scenic-backend:8080（Spring Boot）
                           ├─ scenic-mysql（MySQL 8.0，数据卷持久化）
-                          └─ scenic-redis（Redis 7）
+                          └─ scenic-redis（Redis 8，内置 RediSearch）
 ```
 
 要点：
@@ -77,5 +77,5 @@ docker compose down -v                    # 停止并清空数据卷（慎用：
 
 ## 八、与规范的关系
 
-- 组件版本遵循《项目代码规范与协作规范》§〇 环境与版本矩阵（MySQL 8.0 / Redis 7）
+- 组件版本遵循《项目代码规范与协作规范》§〇 环境与版本矩阵（MySQL 8.0 / Redis 8.0）
 - 敏感信息（数据库密码）只存在于 `.env`（不入库），仓库内仅 `.env.example` 模板
