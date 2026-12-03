@@ -1,7 +1,7 @@
 // 第 7 组 · 接口设计说明书生成脚本（按老师模板结构：汇总表 + 编码表 + 逐接口四表 + 数据模型附录）
 // 数据源（工具定义，非手写）：
 //   1) scenic-api-apifox.json —— OpenAPI 3.0（Apifox 导入用同源文件，53 操作 / 18 模型）
-//   2) 接口清单-第7组.md —— v1.5 与实现同步底稿（全局约定 / 汇总表 / 安全策略 / 错误码表）
+//   2) 接口清单-第7组.md —— v1.7 与实现同步底稿（全局约定 / 汇总表 / 安全策略 / 错误码表）
 // 运行：node build_api_doc.js ["输出名.docx"]
 const fs = require("fs");
 const path = require("path");
@@ -415,7 +415,7 @@ children.push(h1("2  全局约定（所有接口共同遵守）"));
 children.push(...mdToChildren(sanitizeLines(mdSection(md, "## 一、", "## 二、"))));
 
 // 3 接口汇总表
-children.push(h1("3  接口汇总表（12 模块 · 53 个）"));
+children.push(h1("3  接口汇总表（13 模块 · 59 个）"));
 children.push(...mdToChildren(sanitizeLines(summaryLines)));
 
 // 4 统一返回编码表
@@ -541,5 +541,5 @@ Packer.toBuffer(doc).then((buf) => {
   const out = process.argv[2] || path.join(__dirname, "第7组-景区导览服务AI数字人系统接口设计说明书.docx");
   fs.writeFileSync(out, buf);
   console.log("已生成：" + out);
-  console.log(`接口数：${operations.length}（应为 56）；模块数：${tagOrder.length}（应为 12）；数据模型：${schemaSeq} 个；鉴权映射命中：${Object.keys(summaryMap).length} 条`);
+  console.log(`接口数：${operations.length}（应为 59）；模块数：${tagOrder.length}（应为 13）；数据模型：${schemaSeq} 个；鉴权映射命中：${Object.keys(summaryMap).length} 条`);
 });

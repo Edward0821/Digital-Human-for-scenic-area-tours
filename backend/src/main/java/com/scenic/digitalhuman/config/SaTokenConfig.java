@@ -34,6 +34,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/api/v1/auth",             // 注册/登录/验证码/刷新/重置 全匿名
             "/api/v1/health",
             "/api/v1/scenic-spots",
+            "/api/v1/search",           // 第十三周：全文搜索/下拉联想（游客公开；/admin/search/sync 以 /admin 前缀受保护）
             "/api/v1/routes",
             "/api/v1/qa",
             "/api/v1/dicts",
