@@ -73,6 +73,15 @@
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
         </dependency>
+        <!-- binlog 客户端（第十三周：binlog→Kafka→ES 增量同步）：伪装成 MySQL 从库订阅
+             ROW 格式 binlog（本机 MySQL 8.0.18 已开 log_bin=ROW），解析 scenic_spot 行事件
+             发 Kafka。shyiko 经典实现零传递依赖，不用 canal/debezium（Docker 镜像非
+             library 命名空间，DaoCloud 镜像源拉不动） -->
+        <dependency>
+            <groupId>com.github.shyiko</groupId>
+            <artifactId>mysql-binlog-connector-java</artifactId>
+            <version>0.21.0</version>
+        </dependency>
         <!-- 实时聊天（第十一周）：WebSocket 全双工长连接，游客与数字人实时对话 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

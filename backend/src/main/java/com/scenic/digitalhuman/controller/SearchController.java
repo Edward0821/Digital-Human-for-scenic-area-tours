@@ -22,7 +22,8 @@ import java.util.Map;
  * 契约（接口清单 v1.7 增量，前后端联动开发的唯一锚点）：
  * - SEARCH-1 全文检索：游客公开（老师场景：游客搜景点）；防抖由前端做，后端只管查
  * - SEARCH-2 下拉联想：游客公开
- * - 同步管理口：ADMIN——手动触发全量同步（binlog→Kafka→ES 增量链路为后续任务）
+ * - 同步管理口：ADMIN——手动全量同步；增量链路（binlog→Kafka→ES）常驻后台自动跑，
+ *   两者互补：binlog 管增量实时性，全量同步管初始化与兜底修复
  */
 @Validated
 @RestController

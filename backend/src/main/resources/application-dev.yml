@@ -18,6 +18,12 @@ app:
   upload:
     # 文件落盘根目录：分片 tmp 子目录 + yyyyMM 最终目录
     dir: ./uploads
+  search:
+    # binlog→Kafka→ES 增量同步（第十三周）：伪装从库订阅 scenic_tour.scenic_spot 行事件。
+    # 本机 MySQL 8.0.18 已开 log_bin=ROW，无需改库配置；关掉则退回"手动全量同步"模式
+    sync:
+      binlog-enabled: true
+      server-id: 18401   # 伪装从库 ID，全局唯一（不能与本机 MySQL/其他从库重复）
   kafka:
     # false 时关闭 producer/consumer，QA 记录直接同步落库（JUnit 测试与无 Kafka 环境的降级开关）
     enabled: true
