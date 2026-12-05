@@ -27,7 +27,7 @@ import java.util.Map;
  * - 副本数 0：单节点副本没地方放，集群会永远 yellow
  *
  * 数据同步：syncAll() 全量灌 scenic_spot（删索引重建，幂等）；
- * binlog→Kafka→ES 增量链路为后续任务（/admin/search/sync 已预留触发口）。
+ * binlog→Kafka→ES 增量链路见 sync 包（BinlogSyncConfig/ScenicSpotBinlogListener）+ kafka 包（ScenicSpotSyncConsumer）。
  */
 @Slf4j
 @Service
@@ -114,7 +114,7 @@ public class SearchService {
 
     /**
      * 全量同步：删索引重建（mapping 幂等锚点）→ scenic_spot 全表 _bulk → refresh。
-     * binlog→Kafka→ES 增量链路为后续任务。
+     * 与增量链路（binlog→Kafka→ES）互补：全量管初始化/兜底修复，增量管实时变更。
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> syncAll() {
@@ -170,6 +170,27 @@ public class SearchService {
         }
         log.info("[ES同步] 全量同步完成：{} 条景点入索引 {}", all.size(), INDEX);
         return Map.of("synced", all.size());
+    }
+
+    /** 单条写入（binlog→Kafka→ES 增量链路终点）：PUT /scenic_spot/_doc/{id}，doc 结构与全量同步一致（天然幂等） */
+    public Map<String, Object> indexOne(ScenicSpot spot) throws Exception {
+        byte[] doc = objectMapper.writeValueAsString(spot).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        esRestClient.put().uri("/" + INDEX + "/_doc/" + spot.getId())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(doc)
+                .retrieve().toBodilessEntity();
+        return Map.of("indexed", spot.getId());
+    }
+
+    /** 单条删除（binlog DELETE 事件）：DELETE /scenic_spot/_doc/{id}；404 视为已删除（幂等） */
+    public Map<String, Object> deleteById(String id) {
+        try {
+            esRestClient.delete().uri("/" + INDEX + "/_doc/" + id)
+                    .retrieve().toBodilessEntity();
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.info("[ES增量] 删除 id={}：文档不存在（幂等命中）", id);
+        }
+        return Map.of("deleted", id);
     }
 
     private void setIkText(com.fasterxml.jackson.databind.node.ObjectNode props, String field) {
