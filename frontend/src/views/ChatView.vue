@@ -265,7 +265,7 @@ onUnmounted(() => {
 }
 .bubble.bot { background: #fff; border: 1px solid #e3e8f0; border-top-left-radius: 2px; }
 .bubble.user { background: #2f6fed; color: #fff; border-top-right-radius: 2px; }
-.latency { display: block; font-size: 11px; opacity: .75; margin-top: 2px; font-style: normal; }
+.latency { display: block; font-size: 12px; opacity: .75; margin-top: 2px; font-style: normal; }
 .status { font-size: 12px; color: #8a94a6; }
 .empty { text-align: center; margin-top: 180px; }
 .input-row { display: flex; gap: 8px; }

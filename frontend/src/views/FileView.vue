@@ -420,7 +420,7 @@ const manualId = ref('')
 const wallImages = ref(
   Array.from({ length: 16 }, (_, i) => {
     const no = String(i + 1).padStart(2, '0')
-    return { src: `/scenic/scenic-${no}.svg`, name: `景区示例图 ${no}`, loaded: false }
+    return { src: `/scenic/scenic-${no}.svg`, name: `景点示例图 ${no}`, loaded: false }
   }),
 )
 const wallEl = ref(null)
@@ -557,7 +557,7 @@ onBeforeUnmount(() => wallObserver?.disconnect())
       <p class="hint">F12 Network 面板验证：首屏只请求可视区内的图片，往下滚动才加载其余——"已加载 x/16" 实时计数。权限表格分页见"权限管理"页。</p>
       <div class="wall">
         <figure v-for="(img, i) in wallImages" :key="i">
-          <img :data-src="img.src" loading="lazy" alt="景区示例图" @load="onImgLoad" />
+          <img :data-src="img.src" loading="lazy" alt="景点示例图" @load="onImgLoad" />
           <figcaption>{{ img.name }}<span v-if="img.loaded"> · 已加载</span></figcaption>
         </figure>
       </div>
