@@ -7,6 +7,7 @@ import PermView from '../views/PermView.vue'
 import AuditView from '../views/AuditView.vue'
 import ChatView from '../views/ChatView.vue'
 import DashboardView from '../views/DashboardView.vue'
+import SearchView from '../views/SearchView.vue'
 import { isLoggedIn, isAdmin } from '../api/auth'
 
 const router = createRouter({
@@ -22,6 +23,12 @@ const router = createRouter({
       path: '/chat',
       name: 'chat',
       component: ChatView,
+    },
+    {
+      // 景点搜索（第十三周任务 B1）：游客公开——老师的场景就是"游客搜景点"，不加守卫
+      path: '/search',
+      name: 'search',
+      component: SearchView,
     },
     {
       path: '/admin',

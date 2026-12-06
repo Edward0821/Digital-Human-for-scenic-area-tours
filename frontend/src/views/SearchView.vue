@@ -1,0 +1,413 @@
+<script setup>
+/**
+ * 景点搜索页（第十三周任务 B1）——老师点名的"搜索页三件"都在本文件：
+ *   ① 防抖 500ms   ② 下拉联想 300ms   ③ em 关键字高亮
+ * 另加分页（el-pagination）、排序（相关度 / 票价）、加载-空-失败三态。
+ *
+ * ── 防抖原理（答辩口径）──────────────────────────────────────────
+ * 每次输入都 clearTimeout 掉上一个待执行的计时器，再 setTimeout 500ms 注册新的；
+ * 只要用户还在敲，计时器永远活不到 500ms，就被下一次输入清掉——所以只有"停止输入满 500ms"
+ * 那一次才会真的发 SEARCH-1。Network 面板能看到：连续敲 5 个字符 = 1 个 /search 请求。
+ * 为什么需要：一个字符发一次请求会打爆后端（也让结果乱序闪烁），防抖把 N 次合并成 1 次。
+ *
+ * ── v-html 的 XSS 口径（答辩必问）────────────────────────────────
+ * 高亮字符串来自后端 ES 的 highlight 字段（pre_tags=<em>），要出红色高亮只能用 v-html。
+ * 我们不直接吃后端那串 HTML，而是先交给 utils/highlight.js 的 safeHighlight()：
+ * 整串全转义 → 只还原 <em> / </em>。于是"只放行 em 标签"，其余 <script>/<img onerror>
+ * 一律变成可见文本。em 只能改颜色，不能执行脚本，风险被收敛到无害。
+ *
+ * ── 三态（老师"反馈状态可见"考点）──────────────────────────────
+ * loading → el-skeleton；失败 → el-result + 重试按钮；空结果 → el-empty；有结果 → 列表。
+ * 另用请求序号 seq 丢弃过期响应：先搜"瀑布"再搜"故宫"，慢回来的"瀑布"结果不会覆盖"故宫"。
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { fetchSearch, fetchSuggest, USE_MOCK } from '../api/search'
+import { safeHighlight } from '../utils/highlight'
+
+const SEARCH_DEBOUNCE = 500 // SEARCH-1：停止输入 500ms 才发请求
+const SUGGEST_DEBOUNCE = 300 // SEARCH-2：联想更即时，每敲一个字符防抖 300ms
+const PAGE_SIZE = 10
+const HOT_WORDS = ['瀑布', '故宫', '长城', '西湖', '黄山', '莫高窟']
+
+const keyword = ref('')
+const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(PAGE_SIZE)
+const loading = ref(false)
+const errorMsg = ref('')
+const searched = ref(false) // 是否已经搜过一次（决定显示引导语还是空态）
+const sortBy = ref('relevance')
+
+let timer = null // 防抖计时器（SEARCH-1）
+let seq = 0 // 请求序号：只认最后一次请求的响应
+
+/** 当前返回里有没有票价字段（真实后端暂未返回 tickets，票价排序自动置灰而不是骗人） */
+const hasPrice = computed(() => rows.value.some((r) => r.tickets !== null && r.tickets !== undefined))
+
+/** 排序：相关度=后端 BM25 顺序（不动）；票价=当前页内本地排序 */
+const sortedRows = computed(() => {
+  const list = rows.value.slice()
+  if (sortBy.value === 'priceAsc') return list.sort((a, b) => (a.tickets ?? 0) - (b.tickets ?? 0))
+  if (sortBy.value === 'priceDesc') return list.sort((a, b) => (b.tickets ?? 0) - (a.tickets ?? 0))
+  return list
+})
+
+function resetState() {
+  rows.value = []
+  total.value = 0
+  page.value = 1
+  searched.value = false
+  errorMsg.value = ''
+  loading.value = false
+}
+
+/** 真正发 SEARCH-1（翻页、点搜索按钮、选联想词、回车都走它，不再防抖） */
+async function doSearch(targetPage = 1) {
+  clearTimeout(timer)
+  const q = keyword.value.trim()
+  if (!q) {
+    resetState()
+    return
+  }
+  const mySeq = ++seq
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const data = await fetchSearch({ q, page: targetPage, size: size.value })
+    if (mySeq !== seq) return // 过期响应：丢弃，防止旧结果覆盖新结果
+    rows.value = Array.isArray(data.list) ? data.list : []
+    total.value = Number(data.total ?? 0)
+    page.value = targetPage
+    searched.value = true
+  } catch (e) {
+    if (mySeq !== seq) return
+    rows.value = []
+    total.value = 0
+    searched.value = true
+    errorMsg.value = e?.response?.data?.message || e?.message || '搜索请求失败，请稍后重试'
+  } finally {
+    if (mySeq === seq) loading.value = false
+  }
+}
+
+/** 输入即重置计时器：停止 500ms 才触发（防抖核心两行） */
+function scheduleSearch() {
+  clearTimeout(timer)
+  if (!keyword.value.trim()) {
+    resetState()
+    return
+  }
+  timer = setTimeout(() => doSearch(1), SEARCH_DEBOUNCE)
+}
+
+// 用 watch 盯住输入值来驱动防抖：不管来自键盘、粘贴、清除还是程序赋值都会触发，
+// 比只听 el-autocomplete 的 @input 稳（后者在部分输入路径下不派发）。
+// 点联想词/热门词时已经同步搜过，用 skipWatch 跳过这次防抖，避免重复请求。
+let skipWatch = false
+watch(keyword, () => {
+  if (skipWatch) {
+    skipWatch = false
+    return
+  }
+  scheduleSearch()
+})
+
+/** el-autocomplete 的联想数据源：组件自带 300ms 防抖（SUGGEST_DEBOUNCE）调 SEARCH-2 */
+async function fetchSuggestions(queryString, cb) {
+  const q = String(queryString || '').trim()
+  if (!q) {
+    cb([])
+    return
+  }
+  try {
+    const names = await fetchSuggest(q)
+    cb((names || []).map((name) => ({ value: name })))
+  } catch {
+    cb([]) // 联想失败静默：不能因为联想挂了就打断用户输入
+  }
+}
+
+/** 点选联想词 = 立即搜索（不再等 500ms） */
+function onSelect(item) {
+  skipWatch = true
+  keyword.value = item.value
+  doSearch(1)
+}
+
+function pickHot(word) {
+  skipWatch = true
+  keyword.value = word
+  doSearch(1)
+}
+
+function onPageChange(p) {
+  doSearch(p)
+}
+
+function onSizeChange(s) {
+  size.value = s
+  doSearch(1)
+}
+
+function onClear() {
+  resetState()
+}
+
+onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止卸载后还发请求
+</script>
+
+<template>
+  <div class="search-view">
+    <header class="page-head">
+      <h2>景点搜索</h2>
+      <p class="sub">
+        输入景点名称即可检索：停止输入 500ms 才发起请求（防抖），输入中每 300ms 给一次联想，
+        命中的关键字红色高亮。
+        <span v-if="USE_MOCK" class="mock-flag">当前为本地 mock 数据</span>
+      </p>
+    </header>
+
+    <div class="search-bar">
+      <el-autocomplete
+        v-model="keyword"
+        class="search-input"
+        :fetch-suggestions="fetchSuggestions"
+        :debounce="SUGGEST_DEBOUNCE"
+        :trigger-on-focus="false"
+        placeholder="输入景点名称，如：瀑布 / 故宫 / 长城"
+        clearable
+        size="large"
+        @select="onSelect"
+        @keyup.enter="doSearch(1)"
+        @clear="onClear"
+      />
+      <el-button type="primary" size="large" @click="doSearch(1)">搜索</el-button>
+    </div>
+
+    <div v-if="!searched && !loading" class="hot-words">
+      <span class="hot-label">热门搜索：</span>
+      <el-link
+        v-for="w in HOT_WORDS"
+        :key="w"
+        type="primary"
+        underline="never"
+        @click="pickHot(w)"
+      >
+        {{ w }}
+      </el-link>
+    </div>
+
+    <div v-if="searched && !errorMsg" class="toolbar">
+      <span class="total">共 <b>{{ total }}</b> 条结果</span>
+      <el-select v-model="sortBy" size="small" class="sort-select">
+        <el-option label="按相关度（BM25 默认）" value="relevance" />
+        <el-option label="票价从低到高" value="priceAsc" :disabled="!hasPrice" />
+        <el-option label="票价从高到低" value="priceDesc" :disabled="!hasPrice" />
+      </el-select>
+      <span v-if="!hasPrice" class="hint">当前接口未返回票价字段，票价排序不可用（契约字段待后端补）</span>
+    </div>
+
+    <!-- 状态一：加载中 -->
+    <div v-if="loading" class="state-card">
+      <el-skeleton :rows="4" animated />
+    </div>
+
+    <!-- 状态二：请求失败（可重试） -->
+    <el-result
+      v-else-if="errorMsg"
+      class="state-card"
+      icon="error"
+      title="搜索失败"
+      :sub-title="errorMsg"
+    >
+      <template #extra>
+        <el-button type="primary" @click="doSearch(page)">重试</el-button>
+      </template>
+    </el-result>
+
+    <!-- 状态三：无结果 -->
+    <el-empty
+      v-else-if="searched && !rows.length"
+      class="state-card"
+      description="没有找到相关景点，换个关键词试试（如：瀑布）"
+    />
+
+    <!-- 有结果 -->
+    <ul v-else-if="rows.length" class="result-list">
+      <li v-for="item in sortedRows" :key="item.id" class="result-item">
+        <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
+        <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
+        <p class="result-meta">
+          <span v-if="item.city" class="tag">{{ item.city }}</span>
+          <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag">
+            票价 ¥{{ item.tickets }}
+          </span>
+          <span v-if="item.score !== null && item.score !== undefined" class="score">
+            BM25 {{ Number(item.score).toFixed(2) }}
+          </span>
+          <span class="pid">ID {{ item.id }}</span>
+        </p>
+        <p
+          class="result-desc"
+          v-html="safeHighlight(item.highlight || item.intro || item.description || '')"
+        ></p>
+      </li>
+    </ul>
+
+    <div v-if="searched && !errorMsg && total > 0" class="pager">
+      <el-pagination
+        background
+        layout="total, sizes, prev, pager, next, jumper"
+        :total="total"
+        :page-size="size"
+        :current-page="page"
+        :page-sizes="[10, 20, 50]"
+        @current-change="onPageChange"
+        @size-change="onSizeChange"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* 组件化标准：字号只用 12/13/14/16/20 五档；语义色只用主色 #2f6fed + 危险 #d93026 + 中性灰 */
+.search-view {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.page-head h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.page-head .sub {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #6b7a90;
+  line-height: 1.6;
+}
+
+.mock-flag {
+  color: #d93026;
+}
+
+.search-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.search-input {
+  flex: 1;
+}
+
+.hot-words {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.hot-label {
+  color: #6b7a90;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #6b7a90;
+  margin-bottom: 12px;
+}
+
+.toolbar .total b {
+  color: #2f6fed;
+  font-size: 14px;
+}
+
+.sort-select {
+  width: 200px;
+}
+
+.hint {
+  font-size: 12px;
+  color: #8a94a6;
+}
+
+.state-card {
+  background: #fff;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  padding: 20px 24px;
+}
+
+.result-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.result-item {
+  background: #fff;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 12px;
+}
+
+.result-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f3a5f;
+}
+
+/* 高亮：只对 em 生效（em 由 safeHighlight 放行） */
+.result-title :deep(em),
+.result-desc :deep(em) {
+  color: #d93026;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.result-meta {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #6b7a90;
+}
+
+.tag {
+  background: #f0f4fb;
+  color: #2f6fed;
+  border-radius: 4px;
+  padding: 1px 8px;
+}
+
+.score {
+  color: #8a94a6;
+}
+
+.pid {
+  color: #a8b2c4;
+}
+
+.result-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #223;
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+</style>
