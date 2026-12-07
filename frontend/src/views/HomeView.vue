@@ -99,7 +99,8 @@ async function loadRecommends() {
     const { data: res } = await http.get('/recommend', {
       params: { sessionId: getTrackSessionId(), size: 6 },
     })
-    recommends.value = normalizeRec(res.data)
+    // 兼容两种出参：契约摘录的 {list:[...]} 包装 或 直接数组 [{itemId,score}]
+    recommends.value = normalizeRec(res.data?.list ?? res.data)
   } catch {
     recommends.value = [] // 失败静默：推荐位直接隐藏，绝不阻塞首页
   }
