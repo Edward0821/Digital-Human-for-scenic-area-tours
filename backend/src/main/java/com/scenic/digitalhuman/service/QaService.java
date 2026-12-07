@@ -51,6 +51,8 @@ public class QaService {
     private static final String HOT_PREFIX = "scenic:qa:hot:";
     /** 问题指纹 → 访问计数（热点判定依据） */
     private static final String COUNT_PREFIX = "scenic:qa:qcount:";
+    /** 今日 PV 计数前缀（RPT-3 大屏：提问一次 INCR 一次，按天隔离） */
+    public static final String PV_PREFIX = "scenic:counter:pv:";
     /** 计数窗口（滑动 1 小时） */
     private static final Duration COUNT_WINDOW = Duration.ofHours(1);
 
@@ -85,6 +87,7 @@ public class QaService {
         record.setImageUrl(imageUrl);
         record.setLatencyMs(latencyMs);
         qaRecordProducer.send(record);
+        incrPv();   // ★RPT-3：今日 PV +1（INCR 原子，提问即计数；失败静默不影响回答）
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("answer", outcome.answer());
@@ -117,7 +120,20 @@ public class QaService {
         record.setAnswerType("TEXT"); // 打样阶段统一文本回答；TTS 接入后变 TEXT_VOICE
         record.setLatencyMs(latencyMs);
         qaRecordProducer.send(record);
+        incrPv();   // ★RPT-3：WS 实时问答也算今日 PV
         return record;
+    }
+
+    /** 今日 PV +1：Redis INCR 单命令原子；按天 key 天然翻页，2 天 TTL 自动清理 */
+    private void incrPv() {
+        try {
+            String key = PV_PREFIX + java.time.LocalDate.now()
+                    .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+            redis.opsForValue().increment(key);
+            redis.expire(key, Duration.ofDays(2));
+        } catch (Exception e) {
+            log.warn("[RPT-3] 今日 PV 计数失败（不影响问答）：{}", e.getMessage());
+        }
     }
 
     /**

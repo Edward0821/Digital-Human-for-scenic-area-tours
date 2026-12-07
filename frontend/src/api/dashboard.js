@@ -1,33 +1,36 @@
 /**
- * 数据大屏接口预留（第十二周任务二 · 前端位 D，分支 feat/dashboard-ui）
+ * 大屏数据接口（第十三周追加三 RPT-3/4）。
+ * 字段与后端 DashboardController 出参一一对应：
+ *   realtime → { pv, totalQa, avgLatency }
+ *   trends   → { daily:[{date,count}], satisfaction:{good,bad} }
  *
- * 契约依据：模块 8 RPT-3 / RPT-4；统一响应为 Result 四件套 code/message/data/traceId。
- * 当前后端大屏接口尚未上线，DashboardView 先用本地 mock 驱动；接口就绪后
- * 只需把视图内的 USE_MOCK 置为 false，数据源一行切换，页面结构不动。
+ * USE_MOCK 开关：联调期可置 true 用固定数据画页面，后端通了置 false 切真（验收要求 false）。
  */
 import { http } from './http'
 
-/**
- * RPT-3 实时概览：今日 PV、累计问答数、平均延迟(ms)
- * 预留返回字段：{ pv, totalQa, avgLatency }（以后端契约 v1.5 实现态为准）
- */
-export function fetchRealtime() {
-    return http.get('/dashboard/realtime')
+const USE_MOCK = false
+
+const MOCK_REALTIME = { pv: 128, totalQa: 156, avgLatency: 238.6 }
+const MOCK_TRENDS = {
+  daily: [
+    { date: '2026-12-01', count: 12 }, { date: '2026-12-02', count: 18 },
+    { date: '2026-12-03', count: 9 },  { date: '2026-12-04', count: 24 },
+    { date: '2026-12-05', count: 31 }, { date: '2026-12-06', count: 16 },
+    { date: '2026-12-07', count: 21 },
+  ],
+  satisfaction: { good: 84, bad: 16 },
 }
 
-/**
- * RPT-4 近 7 天问答量趋势
- * 预留返回字段：data.list = [{ date: 'MM-DD', count: number }]
- */
-export function fetchTrends() {
-    return http.get('/dashboard/trends')
+/** RPT-3 实时数据 */
+export async function getRealtime() {
+  if (USE_MOCK) return MOCK_REALTIME
+  const { data: res } = await http.get('/admin/dashboard/realtime')
+  return res.data
 }
 
-/**
- * QA-4 热门问题 TopN（大屏底部表格，后端 QA-4 上线后换真数据）
- * 预留返回字段：data.list = [{ rank, question, count }]
- * @param {number} limit 取前 N 条，大屏默认 Top10
- */
-export function fetchHotQuestions(limit = 10) {
-    return http.get('/qa/hot-questions', { params: { limit } })
+/** RPT-4 趋势数据（近 7 天 + 满意度） */
+export async function getTrends() {
+  if (USE_MOCK) return MOCK_TRENDS
+  const { data: res } = await http.get('/admin/dashboard/trends')
+  return res.data
 }

@@ -59,7 +59,7 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
-      // 数据大屏（第十二周任务二 · 前端位 D）：管理员侧；守卫已统一（RPT-3/4 后端本就是 ADMIN）
+      // 数据大屏（第十三周追加三 RPT-3/4）：仅 ADMIN，接口侧另有 @SaCheckPermission("rpt:view")
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
