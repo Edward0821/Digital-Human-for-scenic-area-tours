@@ -86,13 +86,15 @@ public class AuditLogController {
         return Result.success(data);
     }
 
-    /** LOG-2 操作日志分页：action 过滤 */
+    /** LOG-2 操作日志分页：action 过滤 + sortBy/order 跨页排序（第十三周自查闭环项） */
     @SaCheckPermission("log:audit")
     @GetMapping("/operations")
     public Result<Map<String, Object>> operations(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size,
-            @RequestParam(required = false) String action) {
+            @RequestParam(required = false) String action,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String order) {
         if (page < 1 || size < 1 || size > 100) {
             throw new BizException(ErrorCode.BAD_PARAM, "page 从 1 开始，size 范围 1~100");
         }
@@ -100,18 +102,26 @@ public class AuditLogController {
         if (action != null && !action.isBlank()) {
             q.eq(SysOperationLog::getAction, action.trim());
         }
-        q.orderByDesc(SysOperationLog::getCreatedAt);
+        applySort(q, sortBy, order, Map.of(
+                "id", SysOperationLog::getId,
+                "createdAt", SysOperationLog::getCreatedAt,
+                "username", SysOperationLog::getUsername,
+                "action", SysOperationLog::getAction,
+                "uri", SysOperationLog::getUri,
+                "ip", SysOperationLog::getIp));
         Page<SysOperationLog> p = operationLogMapper.selectPage(new Page<>(page, size), q);
         return Result.success(pageData(p.getTotal(), p.getCurrent(), p.getPages(), p.getRecords()));
     }
 
-    /** LOG-3 登录日志分页：success 过滤（连续失败 = 爆破信号） */
+    /** LOG-3 登录日志分页：success 过滤 + sortBy/order 跨页排序 */
     @SaCheckPermission("log:audit")
     @GetMapping("/logins")
     public Result<Map<String, Object>> logins(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size,
-            @RequestParam(required = false) Boolean success) {
+            @RequestParam(required = false) Boolean success,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String order) {
         if (page < 1 || size < 1 || size > 100) {
             throw new BizException(ErrorCode.BAD_PARAM, "page 从 1 开始，size 范围 1~100");
         }
@@ -119,9 +129,33 @@ public class AuditLogController {
         if (success != null) {
             q.eq(SysLoginLog::getSuccess, success ? 1 : 0);
         }
-        q.orderByDesc(SysLoginLog::getCreatedAt);
+        applySort(q, sortBy, order, Map.of(
+                "id", SysLoginLog::getId,
+                "createdAt", SysLoginLog::getCreatedAt,
+                "username", SysLoginLog::getUsername,
+                "ip", SysLoginLog::getIp,
+                "success", SysLoginLog::getSuccess));
         Page<SysLoginLog> p = loginLogMapper.selectPage(new Page<>(page, size), q);
         return Result.success(pageData(p.getTotal(), p.getCurrent(), p.getPages(), p.getRecords()));
+    }
+
+    /**
+     * 跨页排序：el-table sortable="custom" 的 @sort-change 传 prop+order 到这里。
+     * 白名单放行（Lambda 引用列，防 SQL 注入——sortBy 永远不拼进 SQL）；非法值静默回退
+     * createdAt，前端不会因此 500。默认 createdAt desc（最新在最上）。
+     */
+    private <T> void applySort(LambdaQueryWrapper<T> q, String sortBy, String order,
+                               Map<String, com.baomidou.mybatisplus.core.toolkit.support.SFunction<T, ?>> columns) {
+        String key = sortBy == null ? "createdAt" : sortBy.trim();
+        var col = columns.get(key);
+        if (col == null) {
+            col = columns.get("createdAt");
+        }
+        if ("asc".equalsIgnoreCase(order)) {
+            q.orderByAsc(col);
+        } else {
+            q.orderByDesc(col);
+        }
     }
 
     /** 统一分页出参：total + has_more + list（契约 1.4） */

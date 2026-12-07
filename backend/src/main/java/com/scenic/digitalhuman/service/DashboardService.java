@@ -50,19 +50,21 @@ public class DashboardService {
             log.warn("[RPT-3] 读今日 PV 失败，按 0 处理：{}", e.getMessage());
         }
 
-        List<QaRecord> all = qaRecordMapper.selectList(
-                new LambdaQueryWrapper<QaRecord>().select(
-                        QaRecord::getId, QaRecord::getLatencyMs, QaRecord::getSatisfaction));
-
-        long totalQa = all.size();
-        double avgLatency = all.stream()
-                .filter(r -> r.getLatencyMs() != null)
-                .mapToInt(QaRecord::getLatencyMs)
-                .average().orElse(0.0);
+        // SQL 聚合替代"全表拉内存"：totalQa 用 COUNT，平均延迟用 AVG（答辩口径：
+        // 大屏接口是高频轮询口（60s），聚合下推到 MySQL 是分内事，数据量涨十倍也不变慢）
+        Long totalQa = qaRecordMapper.selectCount(null);
+        double avgLatency = 0.0;
+        List<Map<String, Object>> agg = qaRecordMapper.selectMaps(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<QaRecord>()
+                        .select("COALESCE(AVG(latency_ms), 0) AS avg_latency")
+                        .isNotNull("latency_ms"));
+        if (!agg.isEmpty() && agg.get(0).get("avg_latency") != null) {
+            avgLatency = ((Number) agg.get(0).get("avg_latency")).doubleValue();
+        }
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("pv", pv);                                        // 今日提问次数（Redis INCR）
-        data.put("totalQa", totalQa);                              // 累计问答数（qa_record 总数）
+        data.put("totalQa", totalQa);                              // 累计问答数（COUNT 聚合）
         data.put("avgLatency", Math.round(avgLatency * 10) / 10.0); // 平均延迟 ms，保留 1 位
         return data;
     }

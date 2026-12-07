@@ -12,8 +12,9 @@
  *
  * 第十三周任务 B2：两张日志表改用 Element Plus el-table，列加 sortable（点表头排序，
  * 老师点名功能），时间列默认倒序；分页统一 el-pagination（组件化标准 B3）。
- * 注意：数据是服务端分页，sortable 只对"当前页 10 条"重新排序——跨页排序要后端加 sort 参数，
- * 已记入文档待办，答辩时按此口径说，别夸大成"全量排序"。
+ * 第十三周闭环：跨页排序已通——列改 sortable="custom"，@sort-change 把 prop+order
+ * 传给后端（/admin/logs/* 新增 sortBy/order 白名单参数），排序在数据库层生效，
+ * 翻页后顺序保持；本页不再做"当前页 10 条"的本地重排（会和后端排序打架）。
  */
 import { onMounted, ref } from 'vue'
 import { http } from '../api/http'
@@ -30,6 +31,12 @@ function flash(text, success = true) {
 
 function fmtTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 19) : ''
+}
+
+/** el-table @sort-change 的 order → 后端 order 参数；取消排序=回到默认 createdAt 倒序 */
+function toSortState({ prop, order }) {
+  if (!order || !prop) return { sortBy: 'createdAt', order: 'desc' }
+  return { sortBy: prop, order: order === 'ascending' ? 'asc' : 'desc' }
 }
 
 // ---- Tab1 系统日志 ----
@@ -92,18 +99,27 @@ function useServerPager(loader) {
 // ---- Tab2 操作日志 ----
 const opActions = ['qa:ask', 'file:upload', 'like', 'favorite', 'kb:update']
 const opAction = ref('')
+const opSort = ref({ sortBy: 'createdAt', order: 'desc' })
 const opPager = useServerPager(loadOperations)
+
+/** 表头点击 → 更新排序状态并回第一页（跨页排序：后端按白名单列 ORDER BY） */
+function onOpSortChange(payload) {
+  opSort.value = toSortState(payload)
+  opPager.go(1)
+}
 
 async function loadOperations() {
   try {
     const { data: res } = await http.get('/admin/logs/operations', {
-      params: { page: opPager.page.value, size: opPager.size.value, action: opAction.value || undefined },
+      params: {
+        page: opPager.page.value,
+        size: opPager.size.value,
+        action: opAction.value || undefined,
+        sortBy: opSort.value.sortBy,
+        order: opSort.value.order,
+      },
     })
     opPager.apply(res.data)
-    // 操作日志默认按时间倒序（老师课上点名的功能）：不依赖后端顺序，前端兜一次
-    opPager.list.value = opPager.list.value
-      .slice()
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
   } catch (e) {
     flash(e.response?.data?.message || e.message, false)
   }
@@ -111,7 +127,13 @@ async function loadOperations() {
 
 // ---- Tab3 登录日志 ----
 const loginSuccess = ref('') // '' = 全部；'true' 成功；'false' 失败（爆破审计）
+const loginSort = ref({ sortBy: 'createdAt', order: 'desc' })
 const loginPager = useServerPager(loadLogins)
+
+function onLoginSortChange(payload) {
+  loginSort.value = toSortState(payload)
+  loginPager.go(1)
+}
 
 async function loadLogins() {
   try {
@@ -121,13 +143,11 @@ async function loadLogins() {
         size: loginPager.size.value,
         // 契约 success 是布尔参数：'' 全部、'true'/'false' 传布尔
         success: loginSuccess.value === '' ? undefined : loginSuccess.value === 'true',
+        sortBy: loginSort.value.sortBy,
+        order: loginSort.value.order,
       },
     })
     loginPager.apply(res.data)
-    // 登录日志同样按时间倒序（与操作日志一致，避免同类页面默认顺序不同）
-    loginPager.list.value = loginPager.list.value
-      .slice()
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
   } catch (e) {
     flash(e.response?.data?.message || e.message, false)
   }
@@ -185,7 +205,7 @@ onMounted(loadSystem)
         </select>
         <span class="hint">共 {{ opPager.total.value }} 条</span>
       </div>
-      <!-- 表头点击排序：el-table 列加 sortable（老师点名功能），时间列默认倒序 -->
+      <!-- 跨页排序：sortable="custom" + @sort-change 传参后端（数据库层 ORDER BY，翻页不丢） -->
       <el-table
         :data="opPager.list.value"
         border
@@ -193,12 +213,13 @@ onMounted(loadSystem)
         size="small"
         empty-text="暂无操作日志（登录后点个赞/提个问再回来看）"
         :default-sort="{ prop: 'createdAt', order: 'descending' }"
+        @sort-change="onOpSortChange"
       >
-        <el-table-column prop="id" label="ID" width="80" sortable />
+        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
         <el-table-column label="用户" min-width="110">
           <template #default="{ row }">{{ row.username || row.userId }}</template>
         </el-table-column>
-        <el-table-column prop="action" label="操作" min-width="120" sortable>
+        <el-table-column prop="action" label="操作" min-width="120" sortable="custom">
           <template #default="{ row }"><code>{{ row.action }}</code></template>
         </el-table-column>
         <el-table-column label="对象" min-width="120">
@@ -209,12 +230,12 @@ onMounted(loadSystem)
         <el-table-column label="URI" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ row.method }} {{ row.uri }}</template>
         </el-table-column>
-        <el-table-column prop="ip" label="IP" width="130" sortable />
+        <el-table-column prop="ip" label="IP" width="130" sortable="custom" />
         <el-table-column
           prop="createdAt"
           label="时间"
           width="170"
-          sortable
+          sortable="custom"
           :formatter="(row) => fmtTime(row.createdAt)"
         />
       </el-table>
@@ -242,7 +263,7 @@ onMounted(loadSystem)
         </select>
         <span class="hint">共 {{ loginPager.total.value }} 条</span>
       </div>
-      <!-- 表头点击排序：结果/时间列可点，成功失败用统一 el-tag（同类状态标签全站一致） -->
+      <!-- 跨页排序：同操作日志（sortable="custom" + @sort-change → 后端白名单 ORDER BY） -->
       <el-table
         :data="loginPager.list.value"
         border
@@ -250,12 +271,13 @@ onMounted(loadSystem)
         size="small"
         empty-text="暂无登录日志（去登录一次，或故意输错密码两次再回来看爆破痕迹）"
         :default-sort="{ prop: 'createdAt', order: 'descending' }"
+        @sort-change="onLoginSortChange"
       >
-        <el-table-column prop="id" label="ID" width="80" sortable />
+        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
         <el-table-column label="用户名" min-width="110">
           <template #default="{ row }">{{ row.username || row.userId }}</template>
         </el-table-column>
-        <el-table-column prop="success" label="结果" width="90" sortable>
+        <el-table-column prop="success" label="结果" width="90" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="row.success ? 'success' : 'danger'" size="small" effect="light">
               {{ row.success ? '成功' : '失败' }}
@@ -268,7 +290,7 @@ onMounted(loadSystem)
         <el-table-column label="登录接口 URI" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.uri }}</template>
         </el-table-column>
-        <el-table-column prop="ip" label="IP" width="130" sortable />
+        <el-table-column prop="ip" label="IP" width="130" sortable="custom" />
         <el-table-column label="UA" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ (row.userAgent || '').slice(0, 40) }}</template>
         </el-table-column>
@@ -276,7 +298,7 @@ onMounted(loadSystem)
           prop="createdAt"
           label="时间"
           width="170"
-          sortable
+          sortable="custom"
           :formatter="(row) => fmtTime(row.createdAt)"
         />
       </el-table>
