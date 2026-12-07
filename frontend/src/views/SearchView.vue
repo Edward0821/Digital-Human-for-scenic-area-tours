@@ -176,6 +176,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         :debounce="SUGGEST_DEBOUNCE"
         :trigger-on-focus="false"
         placeholder="输入景点名称，如：瀑布 / 故宫 / 长城"
+        maxlength="50"
         clearable
         size="large"
         @select="onSelect"
@@ -395,7 +396,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .pid {
-  color: #a8b2c4;
+  color: #8a94a6;
 }
 
 .result-desc {
