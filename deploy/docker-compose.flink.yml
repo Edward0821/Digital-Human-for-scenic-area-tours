@@ -23,25 +23,38 @@ services:
     ports:
       - "127.0.0.1:8081:8081"   # Web UI：查看作业拓扑/检查点
     environment:
-      - FLINK_PROPERTIES=jobmanager.rpc.address: jobmanager
+      # map 形式（新版 docker compose 对 list 形式报 unexpected type）；
+      # 槽位加到 2（流作业常驻 1 槽，留 1 槽给临时作业/重启缓冲）
+      FLINK_PROPERTIES: "jobmanager.rpc.address: jobmanager\ntaskmanager.numberOfTaskSlots: 2"
     command: jobmanager
     volumes:
       - flink-checkpoints:/opt/flink/checkpoints
       # 挂载宿主机 jar 目录，免去每次 docker cp（路径含空格已加引号）
       - "../flink-job/target:/opt/job-jar"
-    networks: [digital-human-kafka_default, digital-human_default, flink-internal]
+    networks:
+      digital-human-kafka_default:
+      digital-human_default:
+      flink-internal:
+        # compose 网络别名默认只有服务名（scenic-flink-jobmanager），而 Flink 配置
+        # 找的是 "jobmanager"——不加别名 TM 会 UnknownHostException 注册超时自杀
+        # （第十二周骨架没跑过真作业所以没暴露，12/7 首次真作业时踩中）
+        aliases: [jobmanager]
 
   scenic-flink-taskmanager:
     image: docker.m.daocloud.io/library/flink:1.20.0-java17
     container_name: scenic-flink-taskmanager
     environment:
-      - FLINK_PROPERTIES=jobmanager.rpc.address: jobmanager
+      FLINK_PROPERTIES: "jobmanager.rpc.address: jobmanager\ntaskmanager.numberOfTaskSlots: 2"
     command: taskmanager
     volumes:
       - flink-checkpoints:/opt/flink/checkpoints
     depends_on:
       - scenic-flink-jobmanager
-    networks: [digital-human-kafka_default, digital-human_default, flink-internal]
+    networks:
+      digital-human-kafka_default:
+      digital-human_default:
+      flink-internal:
+        aliases: [taskmanager]
 
 networks:
   # 复用既有 compose 网络：Kafka 在 kafka_default，Redis(scenic-redis) 在 deploy 栈 default，两边都要连
