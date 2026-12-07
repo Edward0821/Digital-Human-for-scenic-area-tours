@@ -24,6 +24,7 @@ function logout() {
         <RouterLink to="/files">文件存储</RouterLink>
         <RouterLink v-if="authState.admin" to="/perm">权限管理</RouterLink>
         <RouterLink v-if="authState.admin" to="/audit">审计中心</RouterLink>
+        <RouterLink v-if="authState.admin" to="/dashboard">数据大屏</RouterLink>
         <span v-if="authState.loggedIn" class="user-area">
           {{ authState.user.username }}（{{ authState.user.role }}）
           <a href="#" @click.prevent="logout">退出</a>

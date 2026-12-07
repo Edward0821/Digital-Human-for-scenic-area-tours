@@ -6,6 +6,7 @@ import LoginView from '../views/LoginView.vue'
 import PermView from '../views/PermView.vue'
 import AuditView from '../views/AuditView.vue'
 import ChatView from '../views/ChatView.vue'
+import DashboardView from '../views/DashboardView.vue'
 import { isLoggedIn, isAdmin } from '../api/auth'
 
 const router = createRouter({
@@ -48,6 +49,13 @@ const router = createRouter({
       path: '/audit',
       name: 'audit',
       component: AuditView,
+      meta: { requiresAdmin: true },
+    },
+    {
+      // 数据大屏（第十三周追加三 RPT-3/4）：仅 ADMIN，接口侧另有 @SaCheckPermission("rpt:view")
+      path: '/dashboard',
+      name: 'dashboard',
+      component: DashboardView,
       meta: { requiresAdmin: true },
     },
   ],
