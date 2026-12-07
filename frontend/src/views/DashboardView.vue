@@ -319,7 +319,7 @@ onUnmounted(() => {
 
 .panel h3 {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: 16px;
   color: #22384f;
 }
 
