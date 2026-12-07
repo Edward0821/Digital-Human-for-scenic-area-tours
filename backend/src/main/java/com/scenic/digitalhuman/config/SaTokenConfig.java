@@ -38,6 +38,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/api/v1/routes",
             "/api/v1/qa",
             "/api/v1/dicts",
+            "/api/v1/track",            // 第十三周追加一：TRK-1 埋点上报（游客可用，业务侧自取登录态）
+            "/api/v1/recommend",        // 第十三周追加一：REC-1 推荐位（匿名可用，画像键=sessionId）
             "/api/v1/files/simple",     // FILE-5 小文件直传（可选登录）
             "/ws"                       // 第十一周：WS 握手鉴权在 handler 内做 token 校验，不走拦截器
     );

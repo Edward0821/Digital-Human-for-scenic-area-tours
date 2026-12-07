@@ -74,6 +74,9 @@ spring.kafka:
     retries: 3
     properties:
       enable.idempotence: true
+      # broker 不可达时 send 最长阻塞 3 秒（默认 60s）：QA 链路快速降级落库、
+      # TRK-1 埋点快速静默返回 202——"失败不阻塞游客响应"必须有界，否则形同虚设
+      max.block.ms: 3000
   consumer:
     group-id: scenic-qa-record-writer
     auto-offset-reset: earliest
