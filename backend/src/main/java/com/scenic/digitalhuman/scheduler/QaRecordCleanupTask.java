@@ -45,9 +45,9 @@ public class QaRecordCleanupTask {
     private final TaskLock taskLock;
 
     /** 每天 03:00（验证时把 cron 改成 "0 * * * * *" 每分钟跑） */
-    @Scheduled(cron = "${app.cleanup.qa-cron:0 0 3 * * *}")
+    @Scheduled(cron = "${app.cleanup.qa-cron:0 0 3 * * *}")   // ★高频考点：cron 怎么验证？→ 老师要求"带时间的逻辑调短测"，演示时改成 "0 * * * * *" 每分钟跑，验证完改回 03:00
     public void cleanup() {
-        if (!taskLock.tryLock("qa-record-cleanup", 600)) {
+        if (!taskLock.tryLock("qa-record-cleanup", 600)) {   // ★考点：为什么先抢锁？→ 防重入，多实例/任务超时时只跑一份
             log.info("[定时任务] QA 记录清理：上一次仍在运行，跳过本轮");
             return;
         }
@@ -61,9 +61,9 @@ public class QaRecordCleanupTask {
             cleanTmpDir();
         } catch (Exception e) {
             // 整体 try-catch 不上抛（A3 规矩）：异常只记日志，下一次触发照常
-            log.error("[定时任务] QA 记录清理失败（不影响下次触发）", e);
+            log.error("[定时任务] QA 记录清理失败（不影响下次触发）", e);   // ★高频考点Q11：任务抛异常会挂掉调度吗？→ 不会，整体 try-catch 记日志不向上抛，下一次触发照常；异常对象 e 放最后保留堆栈
         } finally {
-            taskLock.unlock("qa-record-cleanup");
+            taskLock.unlock("qa-record-cleanup");   // ★考点：finally 释放锁？→ 保证成功/失败都释放，配合 TTL 双保险
         }
     }
 

@@ -37,11 +37,11 @@ public class LoginLogService {
             logEntity.setUsername(username == null || username.isBlank() ? "(unknown)" : username);
             logEntity.setUserId(userId);
             logEntity.setIp(ip);
-            logEntity.setSuccess(success ? 1 : 0);
-            logEntity.setFailReason(failReason);
+            logEntity.setSuccess(success ? 1 : 0);   // ★高频考点：登录日志记什么？→ 成功(true→1)/失败(false→0)都记，连续失败=爆破信号，这是审计异常的窗口
+            logEntity.setFailReason(failReason);   // ★考点：失败原因哪来的？→ AuthService 捕获异常后由 failReason() 提取的可读信息
             HttpServletRequest request = currentRequest();
             if (request != null) {
-                logEntity.setUri(request.getRequestURI());
+                logEntity.setUri(request.getRequestURI());   // ★考点：为什么记 uri？→ 老师点名"不同登录方式接口地址不一样"，uri 用来区分密码登录/邮箱登录入口
                 String ua = request.getHeader("User-Agent");
                 if (ua != null && ua.length() > 500) {
                     ua = ua.substring(0, 500);
@@ -53,12 +53,12 @@ public class LoginLogService {
             loginLogMapper.insert(logEntity);
         } catch (Exception e) {
             // 异常对象作为最后一个参数传（demo2 考点）
-            log.error("[审计] 登录日志落库失败（不影响登录主流程）：username={}", username, e);
+            log.error("[审计] 登录日志落库失败（不影响登录主流程）：username={}", username, e);   // ★高频考点：审计失败影响登录吗？→ 不影响！异常全吞，绝不能因为写日志把成功登录变成失败；e 放最后保留堆栈
         }
     }
 
     /** 从请求头取真实 IP：X-Forwarded-For 首段优先，兼容直连场景 */
-    public String clientIp(HttpServletRequest request) {
+    public String clientIp(HttpServletRequest request) {   // ★考点：真实 IP 怎么取？→ X-Forwarded-For 首段优先（兼容反代），其次 X-Real-IP，最后 getRemoteAddr 兜底
         String xff = request.getHeader("X-Forwarded-For");
         if (xff != null && !xff.isBlank()) {
             return xff.split(",")[0].trim();
