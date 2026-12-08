@@ -37,7 +37,7 @@ public class DashboardStatsTask {
     private final TaskLock taskLock;
 
     /** 每 5 分钟（验证时改 "${app.dashboard.cron:0 * * * * *}" 每分钟） */
-    @Scheduled(cron = "${app.dashboard.cron:0 0/5 * * * *}")
+    @Scheduled(cron = "${app.dashboard.cron:0 0/5 * * * *}")   // ★考点：这个任务干嘛的？→ 每5分钟预聚合大屏统计写 Redis，把"重计算"和"轻查询"解耦；验证时改每分钟
     public void refreshStats() {
         if (!taskLock.tryLock("dashboard-stats", 240)) {
             log.info("[定时任务] 大屏统计：上一次仍在运行，跳过本轮");
