@@ -34,3 +34,13 @@ export async function getTrends() {
   const { data: res } = await http.get('/admin/dashboard/trends')
   return res.data
 }
+
+/**
+ * QA-4 本周热门问题榜（大屏底部"热门问答"块）
+ * 后端：GET /api/v1/qa/hot-questions?limit=10 → data:{ week, list:[{rank,question,count}] }
+ * 公开接口，游客端 FAQ 也复用同一份数据。
+ */
+export async function getHotQuestions(limit = 10) {
+  const { data: res } = await http.get('/qa/hot-questions', { params: { limit } })
+  return res.data
+}
