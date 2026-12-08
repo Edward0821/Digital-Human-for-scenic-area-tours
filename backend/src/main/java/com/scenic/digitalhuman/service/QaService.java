@@ -8,6 +8,7 @@ import com.scenic.digitalhuman.common.ErrorCode;
 import com.scenic.digitalhuman.entity.QaRecord;
 import com.scenic.digitalhuman.kafka.QaRecordProducer;
 import com.scenic.digitalhuman.mapper.QaRecordMapper;
+import com.scenic.digitalhuman.rag.RagService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,8 +40,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * - TTL 全部加随机偏移：防大量 key 同时过期集体打库（缓存雪崩）
  * - 问题指纹缓存对不存在的输入同样生效（空值缓存思路，防缓存穿透反复打库）
  *
- * 答案生成为关键词规则打样（STUB）：第十一周替换为 RAG 管线
- * （文档 → 分片 → BGE 向量化 → Redis 向量检索）。
+ * 答案生成（第十四周 G3 RAG 已就位）：问题向量化 → Redis 向量检索 → DeepSeek 有据生成；
+ * RAG 未就绪/异常时自动降级回关键词 STUB（见 generateAnswer / stubAnswer）。
  */
 @Slf4j
 @Service
@@ -59,6 +60,7 @@ public class QaService {
     private final StringRedisTemplate redis;
     private final QaRecordProducer qaRecordProducer;
     private final QaRecordMapper qaRecordMapper;
+    private final RagService ragService;
 
     @Value("${app.qa.hot-count-threshold:2}")
     private int hotCountThreshold;
@@ -69,7 +71,7 @@ public class QaService {
     @Value("${app.qa.hot-ttl-jitter-minutes:5}")
     private long hotTtlJitterMinutes;
 
-    /** 回答生成打样入口（STUB，第十一周换 RAG） */
+    /** 回答生成入口（QA-1 契约不变，内部走 RAG→STUB 降级链） */
     public Map<String, Object> answer(String sessionId, Long userId, String question,
                                       String interactionType, String imageUrl) {
         long start = System.currentTimeMillis();
@@ -169,10 +171,24 @@ public class QaService {
     }
 
     /**
-     * 答案生成（STUB）：关键词规则打样，验证整条高并发链路；
-     * 第十一周 RAG 管线就位后替换本方法（检索 → 重排 → 生成）。
+     * 答案生成主入口（第十四周 G3 RAG 就位）：RAG 管线优先——
+     * 问题向量化 → Redis KNN 召回 → DeepSeek 有据生成（见 RagService）。
+     * 未就绪（key 未配/开关关）或 RAG 抛异常时降级回关键词 STUB——
+     * 问答链路永不中断，"降级不降摆"与 QA 缓存/Kafka 降级同口径。
      */
     private String generateAnswer(String question) {
+        if (ragService.isReady()) {
+            try {
+                return ragService.answer(question).answer();
+            } catch (Exception e) {
+                log.warn("[RAG] 生成失败，降级关键词 STUB：{}", e.getMessage());
+            }
+        }
+        return stubAnswer(question);
+    }
+
+    /** 关键词规则 STUB（原打样逻辑保留作降级预案）：验证高并发链路时代的答案生成 */
+    private String stubAnswer(String question) {
         String q = question.trim().toLowerCase();
         if (q.contains("门票") || q.contains("票价") || q.contains("多少钱")) {
             return "成人票 80 元，学生/老人半价 40 元，1.2 米以下儿童免票。您可以在景区官方小程序或入口售票处购买。";

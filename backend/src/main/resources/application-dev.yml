@@ -35,6 +35,32 @@ app:
     hot-ttl-jitter-minutes: 5      # TTL 随机偏移（防大量 key 同时过期 → 缓存雪崩）
     # 演示削峰用：consumer 每条消息处理延时（模拟推理/落库节奏，看队列积压与消化过程；生产置 0）
     consume-delay-ms: 300
+  rag:
+    # RAG 问答管线（第十四周 G3）：语料分片 → Qwen3 嵌入 → Redis 向量检索 → DeepSeek 生成。
+    # api-key 不配（或留空）时自动降级回 QaService 的关键词 STUB——空 key 不挡启动
+    enabled: true
+    # 向量库用 scenic-redis 容器（redis:8.0 自带 RediSearch）；本机 6379 是禅道 Redis 无 search 模块
+    redis:
+      host: localhost
+      port: 6380
+      password: ""          # 容器无密码；配了则 AUTH
+      index: rag:idx:corpus
+      prefix: rag:doc:
+      dim: 1024             # 必须与 embedding 模型输出维度一致（Qwen3-Embedding-0.6B 默认 1024）
+    top-k: 4                # KNN 召回片段数
+    min-score: 0.35         # 相似度下限（1-距离）：低于此值视为"语料没有"，交给兜底话术
+    embedding:
+      base-url: https://api.siliconflow.cn/v1   # OpenAI 兼容 /embeddings；换百炼改这里
+      api-key: ${RAG_EMBEDDING_API_KEY:}
+      model: Qwen/Qwen3-Embedding-0.6B
+      batch-size: 16       # 批量上限（免费额度限速，失败自动退避重试）
+    llm:
+      base-url: https://api.deepseek.com/v1     # OpenAI 兼容 /chat/completions
+      api-key: ${RAG_LLM_API_KEY:}
+      model: deepseek-chat
+      temperature: 0.3     # 事实型问答低温防编造
+      max-tokens: 512
+      timeout-seconds: 30
 
 # Sa-Token（第九周鉴权框架）：token 走 Authorization: Bearer 头，会话存 Redis
 # 登出=服务端销毁会话（slide12）；timeout 2h 对应"令牌短时效"
