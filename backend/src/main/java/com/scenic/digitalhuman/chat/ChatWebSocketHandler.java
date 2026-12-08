@@ -3,6 +3,7 @@ package com.scenic.digitalhuman.chat;
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scenic.digitalhuman.mapper.QaRecordMapper;
 import com.scenic.digitalhuman.service.QaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private final ChatSessionRegistry registry;
     private final QaService qaService;
+    private final QaRecordMapper qaRecordMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
 
@@ -139,8 +141,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        // 服务端发号（PPT P11）：INCR 原子自增，会话内严格递增
-        long seq = redis.opsForValue().increment(SEQ_PREFIX + sessionId);
+        // 服务端发号（PPT P11）：INCR 原子自增，会话内严格递增。
+        // 防发号器倒退：Redis 重启会丢计数器（实测 seq 从 9 回退到 1，新消息被前端
+        // "seq <= 游标"当旧消息丢弃，页面假死）。键不存在时先用库里 MAX(seq) 初始化，
+        // 保证 seq 永远大于历史最大值——宁可多查一次库，不能让序号倒退。
+        String seqKey = SEQ_PREFIX + sessionId;
+        if (Boolean.FALSE.equals(redis.hasKey(seqKey))) {
+            long dbMax = qaRecordMapper.selectMaxSeq(sessionId);
+            redis.opsForValue().setIfAbsent(seqKey, String.valueOf(dbMax));
+            log.info("[WS聊天] 发号器初始化（Redis 无此键，取自数据库）：sessionId={} dbMax={}", sessionId, dbMax);
+        }
+        long seq = redis.opsForValue().increment(seqKey);
 
         try {
             // 复用答案生成 + Kafka 落库链路；answer 帧由 consumer 落库后推送
