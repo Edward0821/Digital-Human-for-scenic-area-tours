@@ -36,6 +36,11 @@ function maxCount() {
   return Math.max(1, ...(trends.value.daily || []).map((d) => d.count || 0))
 }
 
+function hasRating() {
+  const { good = 0, bad = 0 } = trends.value.satisfaction || {}
+  return good + bad > 0
+}
+
 function goodPercent() {
   const { good = 0, bad = 0 } = trends.value.satisfaction || {}
   const total = good + bad
@@ -76,7 +81,7 @@ onUnmounted(() => timer && clearInterval(timer))
       </div>
       <div class="card">
         <div class="card-label">好评率</div>
-        <div class="card-value">{{ goodPercent }}<small> %</small></div>
+        <div class="card-value">{{ hasRating() ? goodPercent() + '%' : '暂无' }}</div>
         <div class="card-hint">GOOD / (GOOD+BAD)</div>
       </div>
     </div>
@@ -100,8 +105,8 @@ onUnmounted(() => timer && clearInterval(timer))
       <section class="panel">
         <h3>满意度分布</h3>
         <div class="donut-wrap">
-          <div class="donut" :style="{ background: `conic-gradient(#2e7d32 0 ${goodPercent}%, #c62828 ${goodPercent}% 100%)` }">
-            <div class="donut-inner">{{ goodPercent }}%</div>
+          <div class="donut" :style="{ background: hasRating() ? `conic-gradient(#2e7d32 0 ${goodPercent()}%, #c62828 ${goodPercent()}% 100%)` : '#e9edf2' }">
+            <div class="donut-inner">{{ hasRating() ? goodPercent() + '%' : '暂无' }}</div>
           </div>
           <div class="legend">
             <div><span class="dot good"></span>好评 {{ trends.satisfaction.good }}</div>

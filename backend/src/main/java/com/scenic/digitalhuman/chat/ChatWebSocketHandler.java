@@ -3,6 +3,7 @@ package com.scenic.digitalhuman.chat;
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scenic.digitalhuman.service.OperationLogRecorder;
 import com.scenic.digitalhuman.service.QaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +59,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final QaService qaService;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
+    private final OperationLogRecorder operationLogRecorder;
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -139,6 +141,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        // ★考点：WS 握手后没有 HTTP RequestContextHolder，@OperationLog 切面拦不到 handler 方法，
+        //   所以在这里手埋一条 qa:ask 操作日志，和 HTTP /api/v1/qa 共用同一个落库出口。
+        //   uri 从 session 握手地址取、IP 从远端地址取、身份用建连时解析的 userId（游客为 null）。
+        operationLogRecorder.recordWs("qa:ask", "qa", sessionId, userId,
+                session.getUri() == null ? "/ws/qa" : session.getUri().getPath(), clientIp(session));
+
         // 服务端发号（PPT P11）：INCR 原子自增，会话内严格递增
         long seq = redis.opsForValue().increment(SEQ_PREFIX + sessionId);
 
@@ -189,6 +197,20 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private void renewOnline(String sessionId) {
         if (sessionId != null) {
             redis.opsForValue().set(ONLINE_PREFIX + sessionId, ONLINE_VALUE, ONLINE_TTL);
+        }
+    }
+
+    /** 客户端 IP：X-Forwarded-For 首段优先（兼容反代），其次远端地址 */
+    private String clientIp(WebSocketSession session) {
+        try {
+            var headers = session.getHandshakeHeaders();
+            String xff = headers.getFirst("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                return xff.split(",")[0].trim();
+            }
+            return session.getRemoteAddress() == null ? null : session.getRemoteAddress().getAddress().getHostAddress();
+        } catch (Exception e) {
+            return null;
         }
     }
 

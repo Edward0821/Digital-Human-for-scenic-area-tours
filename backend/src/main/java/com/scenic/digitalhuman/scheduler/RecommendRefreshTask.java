@@ -37,9 +37,9 @@ public class RecommendRefreshTask {
     private long refreshThresholdSeconds;
 
     /** 每 10 分钟（验证时改 "${app.recommend.cron:0 * * * * *}" 每分钟） */
-    @Scheduled(cron = "${app.recommend.cron:0 0/10 * * * *}")
+    @Scheduled(cron = "${app.recommend.cron:0 0/10 * * * *}")   // ★考点：这个任务干嘛的？→ 每10分钟给 Flink 画像 key 续期 + 清空壳，Flink 没上线时空转不影响启动
     public void refreshProfiles() {
-        if (!taskLock.tryLock("recommend-refresh", 480)) {
+        if (!taskLock.tryLock("recommend-refresh", 480)) {   // ★加分点（主动提）：redis.keys() 生产会阻塞 Redis，应换 SCAN 游标扫描
             log.info("[定时任务] 推荐画像刷新：上一次仍在运行，跳过本轮");
             return;
         }
