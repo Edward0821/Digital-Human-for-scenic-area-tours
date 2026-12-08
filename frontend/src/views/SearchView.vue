@@ -54,6 +54,7 @@ const sortedRows = computed(() => {
 })
 
 function resetState() {
+  seq++ // 关键：清空也是一次"新状态"，让此前在途的请求全部作废，避免清空后旧结果又冒出来
   rows.value = []
   total.value = 0
   page.value = 1
