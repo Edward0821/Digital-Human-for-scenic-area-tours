@@ -102,9 +102,11 @@ public class RedisVectorStore implements DisposableBean {
             jedis.sendCommand(cmd("FT.DROPINDEX"), b(cfg.getIndex()));
             log.info("[RAG] 索引已删除（文档保留）：{}", cfg.getIndex());
         } catch (Exception e) {
-            if (e.getMessage() == null || !e.getMessage().contains("does not exist")) {
+            // 索引不存在 = 首次重建，幂等放行（redis 8.0 实测文案："rag:idx:corpus: no such index"）
+            if (e.getMessage() == null || !e.getMessage().contains("no such index")) {
                 throw e;
             }
+            log.info("[RAG] 索引不存在（首次重建），跳过删除：{}", cfg.getIndex());
         }
     }
 
@@ -152,7 +154,14 @@ public class RedisVectorStore implements DisposableBean {
                 String key = new String((byte[]) info.get(i), StandardCharsets.UTF_8);
                 if (key.equals("num_docs")) {
                     Object v = info.get(i + 1);
-                    return Long.parseLong(new String((byte[]) v, StandardCharsets.UTF_8));
+                    // redis 8.0 实测：num_docs 是整数回复（Long），老版本是字节串——两种都兼容
+                    if (v instanceof Long l) {
+                        return l;
+                    }
+                    if (v instanceof byte[] b) {
+                        return Long.parseLong(new String(b, StandardCharsets.UTF_8));
+                    }
+                    return -1;
                 }
             }
             return -1;
