@@ -44,8 +44,8 @@ app:
       host: localhost
       port: 6380
       password: ""          # 容器无密码；配了则 AUTH
-      index: rag:idx:corpus
-      prefix: rag:doc:
+      index: "rag:idx:corpus"
+      prefix: "rag:doc:"
       dim: 1024             # 必须与 embedding 模型输出维度一致（Qwen3-Embedding-0.6B 默认 1024）
     top-k: 4                # KNN 召回片段数
     min-score: 0.35         # 相似度下限（1-距离）：低于此值视为"语料没有"，交给兜底话术
