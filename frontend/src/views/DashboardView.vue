@@ -9,27 +9,44 @@
  * 每次提问后今日 PV +1（后端 QA-1 INCR），下一轮刷新就能看到变化。
  */
 import { onMounted, onUnmounted, ref } from 'vue'
-import { getRealtime, getTrends } from '../api/dashboard'
+import { getRealtime, getTrends, getHotQuestions } from '../api/dashboard'
 
 const realtime = ref({ pv: 0, totalQa: 0, avgLatency: 0 })
 const trends = ref({ daily: [], satisfaction: { good: 0, bad: 0 } })
+const hotList = ref([])
 const loading = ref(true)
 const error = ref('')
 const lastUpdate = ref('')
-let timer = null
+const REFRESH_SEC = 60
+const countdown = ref(REFRESH_SEC)
+let ticker = null
+
+/** 千分位：大屏动辄四位数，不加分隔符读起来费劲 */
+const fmt = (n) => Number(n || 0).toLocaleString('zh-CN')
 
 async function load() {
-  try {
-    const [rt, tr] = await Promise.all([getRealtime(), getTrends()])
-    realtime.value = rt || realtime.value
-    trends.value = tr || trends.value
-    error.value = ''
-    lastUpdate.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-  } catch (e) {
-    error.value = '数据加载失败，稍后自动重试'
-  } finally {
-    loading.value = false
-  }
+  loading.value = true
+  // 三块分开发：热门问题接口挂了，主数据照常显示，只在顶部提示一行
+  const [rtRes, trRes, hotRes] = await Promise.allSettled([
+    getRealtime(),
+    getTrends(),
+    getHotQuestions(10),
+  ])
+
+  const fails = []
+  if (rtRes.status === 'fulfilled' && rtRes.value) realtime.value = rtRes.value
+  else if (rtRes.status === 'rejected') fails.push('实时数据')
+
+  if (trRes.status === 'fulfilled' && trRes.value) trends.value = trRes.value
+  else if (trRes.status === 'rejected') fails.push('趋势')
+
+  if (hotRes.status === 'fulfilled' && hotRes.value?.list) hotList.value = hotRes.value.list
+  else if (hotRes.status === 'rejected') fails.push('热门问题')
+
+  error.value = fails.length ? `${fails.join('、')}加载失败，其余区块正常，稍后自动重试` : ''
+  if (!fails.length) lastUpdate.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  countdown.value = REFRESH_SEC
+  loading.value = false
 }
 
 function maxCount() {
@@ -49,16 +66,33 @@ function goodPercent() {
 
 onMounted(() => {
   load()
-  timer = setInterval(load, 60000) // 60s 自动刷新
+  // 只用一个 1s 计时器：既走倒计时，也负责到点刷新。
+  // （此前是"60s 刷新 + 1s 倒计时"两个计时器，手动点刷新后倒计时归 60 但定时器起点没变，两者会越走越偏）
+  ticker = setInterval(() => {
+    if (loading.value) {
+      // 请求还没回来：别继续倒计时，否则会连着触发第二次 load
+      countdown.value = REFRESH_SEC
+      return
+    }
+    countdown.value -= 1
+    if (countdown.value <= 0) load()
+  }, 1000)
 })
-onUnmounted(() => timer && clearInterval(timer))
+onUnmounted(() => {
+  if (ticker) clearInterval(ticker)
+  ticker = null
+})
 </script>
 
 <template>
   <div class="dashboard">
     <div class="dash-head">
       <h2>景区导览数据大屏</h2>
-      <span class="dash-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 每 60 秒自动刷新</span>
+      <div class="dash-head-right">
+        <span class="dash-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 每 60 秒自动刷新</span>
+        <span class="countdown" :class="{ busy: loading }">{{ loading ? '刷新中…' : `距下次刷新 ${countdown}s` }}</span>
+        <button class="btn-refresh" :disabled="loading" @click="load">立即刷新</button>
+      </div>
     </div>
 
     <div v-if="error" class="dash-error">{{ error }}</div>
@@ -66,17 +100,17 @@ onUnmounted(() => timer && clearInterval(timer))
     <div class="cards">
       <div class="card">
         <div class="card-label">今日 PV</div>
-        <div class="card-value">{{ realtime.pv }}</div>
+        <div class="card-value">{{ fmt(realtime.pv) }}</div>
         <div class="card-hint">提问次数（Redis INCR）</div>
       </div>
       <div class="card">
         <div class="card-label">累计问答数</div>
-        <div class="card-value">{{ realtime.totalQa }}</div>
+        <div class="card-value">{{ fmt(realtime.totalQa) }}</div>
         <div class="card-hint">qa_record 总数</div>
       </div>
       <div class="card">
         <div class="card-label">平均延迟</div>
-        <div class="card-value">{{ realtime.avgLatency }}<small> ms</small></div>
+        <div class="card-value">{{ Number(realtime.avgLatency || 0).toFixed(1) }}<small> ms</small></div>
         <div class="card-hint">端到端 AVG latency_ms</div>
       </div>
       <div class="card">
@@ -97,7 +131,7 @@ onUnmounted(() => timer && clearInterval(timer))
               <div class="bar-fill" :style="{ height: (d.count / maxCount() * 100) + '%' }"></div>
             </div>
             <span class="bar-num">{{ d.count }}</span>
-            <span class="bar-date">{{ d.date.slice(5) }}</span>
+            <span class="bar-date">{{ String(d.date || '').slice(5) }}</span>
           </div>
         </div>
       </section>
@@ -115,14 +149,46 @@ onUnmounted(() => timer && clearInterval(timer))
         </div>
       </section>
     </div>
+
+    <section class="panel hot-panel">
+      <h3>本周热门问题 Top10</h3>
+      <div v-if="loading && !hotList.length" class="panel-empty">加载中…</div>
+      <div v-else-if="!hotList.length" class="panel-empty">本周暂无提问记录</div>
+      <ol v-else class="hot-list">
+        <li v-for="item in hotList" :key="item.rank">
+          <span class="hot-rank" :class="'r' + item.rank">{{ item.rank }}</span>
+          <span class="hot-q">{{ item.question }}</span>
+          <span class="hot-bar"><i :style="{ width: (item.count / (hotList[0]?.count || 1)) * 100 + '%' }"></i></span>
+          <span class="hot-count">{{ item.count }}</span>
+        </li>
+      </ol>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .dashboard { max-width: 1100px; margin: 0 auto; }
-.dash-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+.dash-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; gap: 16px; flex-wrap: wrap; }
 .dash-head h2 { font-size: 20px; margin: 0; }
+.dash-head-right { display: flex; align-items: center; gap: 10px; }
 .dash-meta { color: #6b7280; font-size: 13px; }
+.countdown { font-size: 12px; color: #2f6fed; background: #eef3ff; padding: 3px 10px; border-radius: 999px; }
+.countdown.busy { color: #b26a00; background: #fff4e5; }
+.btn-refresh { border: 1px solid #d6dcea; background: #fff; color: #22384f; border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.btn-refresh:hover:not(:disabled) { border-color: #2f6fed; color: #2f6fed; }
+.btn-refresh:disabled { opacity: .6; cursor: not-allowed; }
+.hot-panel { margin-top: 16px; }
+.hot-list { list-style: none; margin: 0; padding: 0; }
+.hot-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f3f7; font-size: 14px; }
+.hot-list li:last-child { border-bottom: none; }
+.hot-rank { width: 22px; height: 22px; border-radius: 50%; background: #eef1f6; color: #6b7280; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.hot-rank.r1 { background: #fff1d6; color: #b26a00; }
+.hot-rank.r2 { background: #eef1f6; color: #5a6678; }
+.hot-rank.r3 { background: #fdece4; color: #b4552d; }
+.hot-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hot-bar { width: 26%; height: 8px; background: #f0f3f8; border-radius: 999px; overflow: hidden; flex: none; }
+.hot-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2f6fed, #6a97f3); border-radius: 999px; }
+.hot-count { width: 48px; text-align: right; color: #1f3a5f; font-weight: 600; flex: none; }
 .dash-error { background: #fdecea; color: #b3261e; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
 .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
 .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px; }

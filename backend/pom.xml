@@ -87,6 +87,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
+        <!-- RAG 向量检索（第十四周 G3）：Spring Data Redis（Lettuce）没有 RediSearch 原生 API，
+             向量索引（FT.CREATE HNSW）与 KNN 检索（FT.SEARCH）走 Jedis sendCommand 原生命令。
+             版本由 Spring Boot BOM 管理，与 spring-boot-starter-data-redis 共存（Letuce 管会话/缓存，
+             Jedis 只管 search 命令，互不干扰） -->
+        <dependency>
+            <groupId>redis.clients</groupId>
+            <artifactId>jedis</artifactId>
+        </dependency>
         <!-- ES 全文搜索（第十三周）：不用 elasticsearch-java 官方客户端——其传递依赖在国内
              镜像（alimaven）下载失败/构件残缺（8.15.0 缺 transport.restclient 实现类）。
              改用 Spring 6.1 自带 RestClient 直调 ES REST API（9200），DSL JSON 直译自
@@ -120,6 +128,22 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- JDK 21+（23 起默认关闭隐式注解处理）：必须显式声明 Lombok 处理器，
+                         否则 IDEA 外的 mvn/CI 编译全量报"找不到符号"（setter/getter/log 全没有） -->
+                    <proc>full</proc>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>1.18.38</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

@@ -54,6 +54,7 @@ const sortedRows = computed(() => {
 })
 
 function resetState() {
+  seq++ // 关键：清空也是一次"新状态"，让此前在途的请求全部作废，避免清空后旧结果又冒出来
   rows.value = []
   total.value = 0
   page.value = 1
@@ -176,6 +177,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         :debounce="SUGGEST_DEBOUNCE"
         :trigger-on-focus="false"
         placeholder="输入景点名称，如：瀑布 / 故宫 / 长城"
+        maxlength="50"
         clearable
         size="large"
         @select="onSelect"
@@ -395,7 +397,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .pid {
-  color: #a8b2c4;
+  color: #8a94a6;
 }
 
 .result-desc {
