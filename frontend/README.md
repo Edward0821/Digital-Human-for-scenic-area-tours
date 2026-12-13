@@ -1,6 +1,6 @@
 # digital-human-frontend · 前端工程
 
-景区导览服务 AI 数字人系统（第 7 组）前端工程。当前为项目脚手架：Vite + Vue3 + Vue Router，含 axios 统一封装、ESLint + Prettier 规范、前后端联调代理与系统状态页。
+景区导览服务 AI 数字人系统（第 7 组）前端工程：Vite + Vue3 + Vue Router，含 axios 统一封装、ESLint + Prettier 规范、前后端联调代理。页面：游客问答（RAG）/ 实时聊天 WebSocket + 数字人 2D 形象面板 / 全文搜索 / 景点点赞 / 数据大屏 / 管理后台（知识库 / 审计 / 权限 / 文件演示）。
 
 ## 环境要求
 
