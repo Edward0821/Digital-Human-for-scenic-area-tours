@@ -43,6 +43,13 @@ def parse() -> list[dict]:
             category = sec.group(1).strip()
             continue
 
+        # 题区之后的附录（## 出题覆盖统计 / ## 备注 / 表格行）不再并入答案
+        if raw.lstrip().startswith("##"):
+            if cur:
+                items.append(cur)
+                cur = None
+            continue
+
         q = QUESTION_RE.match(raw)
         if q and not raw.lstrip().startswith(("答案", "出处")):
             if cur:
@@ -66,8 +73,8 @@ def parse() -> list[dict]:
         if src:
             cur["source"] = src.group(1).strip()
             continue
-        # 兜底：答案/出处之间的续行并入标准答案
-        if raw.strip() and not raw.lstrip().startswith("#"):
+        # 兜底：答案/出处之间的续行并入标准答案；跳过表格行与附录条目
+        if raw.strip() and not raw.lstrip().startswith(("#", "|", "-")):
             cur["standard_answer"] += raw.strip()
 
     if cur:
