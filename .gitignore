@@ -26,3 +26,10 @@ docs/pdmass/log/
 # ---- 运行时数据 ----
 # 本地上传目录（分片 tmp + 最终文件），只留 DB 元数据，文件不进库
 backend/uploads/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# G6 评测运行产物（评阅表模板入库，实时结果不入库）
+tools/eval-g6/评测结果*.csv
