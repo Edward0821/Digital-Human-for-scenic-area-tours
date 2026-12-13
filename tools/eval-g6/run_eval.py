@@ -31,6 +31,10 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+# Windows 控制台默认 GBK，打印中文/延迟不报错
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 HERE = Path(__file__).resolve().parent
 QUESTIONS = HERE / "questions.json"
 DEFAULT_OUT = HERE / "评测结果.csv"
@@ -43,6 +47,18 @@ COLUMNS = [
 
 RETRYABLE = 2          # 5xxxx/网络错误重试次数
 TIMEOUT = 60           # 单题超时（DeepSeek 生成可能较慢）
+
+
+def retryable(err: str) -> bool:
+    """仅 5xxxx 系统错、HTTP 5xx、网络/超时/非JSON 才重试；1xxxx 参数错、HTTP 4xx 不重试。"""
+    if err.startswith(("网络错误", "响应非 JSON")):
+        return True
+    if err.startswith("HTTP "):
+        code = err.split()[1]
+        return code.startswith("5")
+    if err.startswith("业务码 "):
+        return err.split()[1].startswith("5")
+    return False
 
 
 def ask(base: str, session_id: str, question: str) -> tuple[dict, int, str]:
@@ -121,6 +137,7 @@ def main() -> int:
 
     ok = fail = 0
     latencies: list[int] = []
+    failed_ids: list[int] = []
 
     for i, q in enumerate(questions):
         qid = q["id"]
@@ -128,31 +145,25 @@ def main() -> int:
             continue
 
         data, latency, err = ask(args.base, session_id, q["question"])
-        if err:
-            # 1xxxx 参数错不重试；5xxxx/网络错按 RETRYABLE 重试
-            retried = False
-            if not err.startswith("业务码 1") and not err.startswith("HTTP 4"):
-                for _ in range(RETRYABLE):
-                    time.sleep(2)
-                    data, latency, err = ask(args.base, session_id, q["question"])
-                    if not err:
-                        retried = True
-                        break
-            if err:
-                fail += 1
-                row = {
-                    "题号": qid, "分类": q["category"], "问题": q["question"],
-                    "标准答案": q["standard_answer"], "系统回答": "",
-                    "耗时ms": latency, "是否缓存": "", "状态": "失败", "错误信息": err,
-                    "评阅人A": "", "评阅人B": "", "仲裁备注": "",
-                }
-                print(f"[{i + 1}/{len(questions)}] #{qid} 失败: {err}")
-            else:
-                retried = True
-        else:
-            retried = False
+        if err and retryable(err):
+            # 5xxxx/网络错按 RETRYABLE 重试；1xxxx 参数错、HTTP 4xx 直接记失败
+            for _ in range(RETRYABLE):
+                time.sleep(2)
+                data, latency, err = ask(args.base, session_id, q["question"])
+                if not err:
+                    break
 
-        if not err:
+        if err:
+            fail += 1
+            failed_ids.append(qid)
+            row = {
+                "题号": qid, "分类": q["category"], "问题": q["question"],
+                "标准答案": q["standard_answer"], "系统回答": "",
+                "耗时ms": latency, "是否缓存": "", "状态": "失败", "错误信息": err,
+                "评阅人A": "", "评阅人B": "", "仲裁备注": "",
+            }
+            print(f"[{i + 1}/{len(questions)}] #{qid} 失败: {err}")
+        else:
             ok += 1
             latencies.append(latency)
             row = {
@@ -163,8 +174,7 @@ def main() -> int:
                 "状态": "成功", "错误信息": "",
                 "评阅人A": "", "评阅人B": "", "仲裁备注": "",
             }
-            print(f"[{i + 1}/{len(questions)}] #{qid} 成功 {data.get('latencyMs', latency)}ms"
-                  f"{'（重试后）' if retried else ''}")
+            print(f"[{i + 1}/{len(questions)}] #{qid} 成功 {data.get('latencyMs', latency)}ms")
 
         writer.writerow(row)
         f.flush()
@@ -173,6 +183,8 @@ def main() -> int:
     f.close()
     avg = round(sum(latencies) / len(latencies), 1) if latencies else 0
     print(f"\n完成：成功 {ok}，失败 {fail}，平均延迟 {avg}ms → {out_path.name}")
+    if failed_ids:
+        print(f"失败题号：{failed_ids}（重跑本脚本即自动续跑，已成功题不重复发）")
     print("下一步：两人独立填 评阅人A/B（对/partial/错），分歧题按出处篇目仲裁。")
     return 0 if fail == 0 else 1
 
