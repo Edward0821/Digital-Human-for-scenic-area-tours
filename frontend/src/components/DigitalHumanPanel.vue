@@ -1,0 +1,138 @@
+<script setup>
+/**
+ * 数字人面板（第十四周任务 A · DH-6 数字人展示位 · 2D 形象模式）
+ *
+ * 设计口径（对照任务文档与 docs/前端组件化标准-第7组.md）：
+ * - 本期 2D 虚拟形象：静态立绘 + 说话中状态（CSS 呼吸灯两帧切换），零 GPU 依赖
+ * - 语音播报：浏览器原生 speechSynthesis（零依赖），问答 AI 回复时自动播报
+ * - 视频挂载位：预留 <video> 隐藏占位——后续 Wav2Lip AI 口型视频决议通过时零改结构接入
+ * - 组件化：UI 用已注册的 Element Plus（el-card/el-switch/el-tag）组合，不新造轮子
+ *
+ * 素材来源：立绘为 AI 生成（本组自行生成，无第三方版权风险），文件 assets/digital-human-2d.png
+ */
+import { onUnmounted, ref } from 'vue'
+import avatarImg from '../assets/digital-human-2d.png'
+
+// ============ 说话状态（供 CSS 两帧动画与状态标签使用） ============
+const speaking = ref(false)
+
+// ============ 语音播报开关（浏览器要求用户手势后才能发声，默认开，进页面首次交互后即生效） ============
+const voiceOn = ref(true)
+
+// ============ 视频模式挂载位（本期隐藏占位，下周决议） ============
+// 视频就绪后：把 Wav2Lip 产物 URL 赋给 videoSrc 并把 videoVisible 置 true 即可，结构零返工
+const videoSrc = ref('')
+const videoVisible = ref(false)
+
+/** 从可用语音里挑一个中文声优（不同浏览器命名不同，挑不到就用默认） */
+function pickZhVoice() {
+  const voices = window.speechSynthesis?.getVoices?.() || []
+  return voices.find((v) => /zh|Chinese|中文/i.test(v.lang + v.name)) || null
+}
+
+/**
+ * 播报一段文本（问答 AI 回复时由 ChatView 调用）。
+ * - 播报前 cancel 掉上一条（连问时旧播报立刻让位，不积压）
+ * - speaking 状态绑定 utterance 生命周期：onstart 置 true，onend/onerror 复位
+ * - 浏览器不支持 / 用户关闭开关 → 静默跳过，绝不影响聊天主流程（与全局"失败静默"口径一致）
+ */
+function speak(text) {
+  if (!voiceOn.value || !text) return
+  const synth = window.speechSynthesis
+  if (!synth) return // 老浏览器不支持：2D 形象照常展示，只是不发声
+  synth.cancel()
+  const u = new SpeechSynthesisUtterance(String(text))
+  u.lang = 'zh-CN'
+  u.rate = 1.1
+  u.pitch = 1.0
+  const v = pickZhVoice()
+  if (v) u.voice = v
+  u.onstart = () => (speaking.value = true)
+  u.onend = () => (speaking.value = false)
+  u.onerror = () => (speaking.value = false)
+  synth.speak(u)
+}
+
+/** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
+function toggleVoice(on) {
+  if (!on) {
+    window.speechSynthesis?.cancel()
+    speaking.value = false
+  }
+}
+
+// 离开页面时停播，避免声音跨页面残留
+onUnmounted(() => {
+  window.speechSynthesis?.cancel()
+})
+
+defineExpose({ speak })
+</script>
+
+<template>
+  <el-card class="dh-panel" shadow="hover">
+    <template #header>
+      <div class="dh-header">
+        <span>数字人导览员</span>
+        <el-tag :type="speaking ? 'success' : 'info'" size="small" effect="light">
+          {{ speaking ? '说话中…' : '待命中' }}
+        </el-tag>
+      </div>
+    </template>
+
+    <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU） -->
+    <div class="dh-stage" :class="{ talking: speaking }">
+      <img class="dh-avatar" :src="avatarImg" alt="数字人导览员 2D 形象" />
+      <span class="dh-halo" aria-hidden="true"></span>
+    </div>
+
+    <div class="dh-foot">
+      <span class="dh-name">小导 · 乐山景区</span>
+      <el-switch v-model="voiceOn" size="small" active-text="语音" @change="toggleVoice" />
+    </div>
+
+    <!-- 视频模式挂载位（DH-6 暂定项）：AI 口型视频决议通过后填 videoSrc 即启用，结构不返工 -->
+    <video v-if="videoVisible" class="dh-video" :src="videoSrc" autoplay loop muted playsinline></video>
+  </el-card>
+</template>
+
+<style scoped>
+.dh-panel { width: 236px; flex-shrink: 0; }
+.dh-header { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+
+.dh-stage {
+  position: relative; display: flex; justify-content: center;
+  padding: 10px 0 4px;
+}
+.dh-avatar {
+  width: 168px; height: auto; border-radius: 12px;
+  transition: transform .3s ease;
+}
+/* 说话中：呼吸灯光环 + 形象轻微上下起伏（两帧感用 steps 节奏） */
+.dh-halo {
+  position: absolute; inset: 6px 12px; border-radius: 14px;
+  box-shadow: 0 0 0 0 rgba(47, 111, 237, 0);
+  pointer-events: none;
+}
+.dh-stage.talking .dh-avatar { animation: dh-bob 0.9s steps(2, jump-none) infinite; }
+.dh-stage.talking .dh-halo { animation: dh-glow 1.4s ease-in-out infinite; }
+
+@keyframes dh-bob {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+@keyframes dh-glow {
+  0%, 100% { box-shadow: 0 0 6px 2px rgba(47, 111, 237, 0.18); }
+  50% { box-shadow: 0 0 16px 6px rgba(47, 111, 237, 0.42); }
+}
+
+.dh-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 8px; font-size: 13px; color: #8a94a6;
+}
+.dh-name { font-weight: 600; color: #4a5568; }
+
+/* 视频模式占位：启用后替代 2D 形象区域上方的展示（本期不可见） */
+.dh-video { width: 100%; border-radius: 12px; margin-top: 8px; }
+</style>
