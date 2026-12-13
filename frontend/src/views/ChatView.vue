@@ -19,6 +19,7 @@ import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { getToken } from '../api/auth'
 import { trackAsk } from '../utils/track'
+import DigitalHumanPanel from '../components/DigitalHumanPanel.vue' // DH-6 数字人展示位（2D 形象 + speechSynthesis 播报）
 
 const route = useRoute()
 
@@ -38,6 +39,7 @@ let clientNo = Number(localStorage.getItem(CLIENTNO_KEY) || 0)
 // ============ 消息状态 ============
 // { role:'user'|'bot', text, status:'sending'|'sent'|'failed', clientId?, seq?, latencyMs? }
 const messages = ref([])
+const dhPanel = ref(null) // 数字人面板实例：AI 回复到达时调 speak() 语音播报（DH-6）
 const lastSeq = Number(localStorage.getItem(`chat:lastSeq:${sessionId}`) || 0)
 const seenSeqs = new Set() // 已入列的 seq（去重：补拉与推送可能撞同一条）
 let lastSeqCur = lastSeq
@@ -144,8 +146,8 @@ function onAnswer(frame) {
   saveLastSeq(Math.max(lastSeqCur, frame.seq))
 }
 
-/** 把一轮问答入列（question+answer 成对）。fromSync=true 时只补不重复 */
-function applyAnswer(m) {
+/** 把一轮问答入列（question+answer 成对）。fromSync=true 时只补不重复、不播报 */
+function applyAnswer(m, fromSync = false) {
   if (seenSeqs.has(m.seq)) return
   seenSeqs.add(m.seq)
   // 已有对应用户气泡（ack 后等答案的）→ 挂到它下面；否则整对插入（补拉场景）
@@ -156,6 +158,8 @@ function applyAnswer(m) {
   ]
   if (idx === -1) messages.value.push(...pair)
   else messages.value.splice(idx + 1, 0, pair[0])
+  // DH-6 数字人：仅实时回复触发语音播报；补拉的历史消息不重播（刷新续传时避免整段重念）
+  if (!fromSync) dhPanel.value?.speak(m.answer)
 }
 
 async function scrollBottom() {
@@ -217,36 +221,46 @@ onUnmounted(() => {
       <span :class="['dot', wsState]">{{ wsState === 'open' ? '已连接' : wsState === 'connecting' ? '连接中…' : '已断开（自动重连中）' }}</span>
     </p>
 
-    <div class="chat-box">
-      <div v-for="(m, i) in messages" :key="i" :class="['line', m.role]">
-        <div :class="['bubble', m.role]">
-          <!-- 渲染前显式 HTML 转义（PPT P16 防 XSS） -->
-          <span v-html="esc(m.text)"></span>
-          <em v-if="m.latencyMs != null" class="latency">{{ m.latencyMs }}ms</em>
+    <!-- DH-6 数字人展示位：右侧面板（2D 形象 + 语音播报 + 视频挂载位预留） -->
+    <div class="chat-layout">
+      <div class="chat-main">
+        <div class="chat-box">
+          <div v-for="(m, i) in messages" :key="i" :class="['line', m.role]">
+            <div :class="['bubble', m.role]">
+              <!-- 渲染前显式 HTML 转义（PPT P16 防 XSS） -->
+              <span v-html="esc(m.text)"></span>
+              <em v-if="m.latencyMs != null" class="latency">{{ m.latencyMs }}ms</em>
+            </div>
+            <span v-if="m.role === 'user'" class="status">
+              <template v-if="m.status === 'sending'">发送中…</template>
+              <template v-else-if="m.status === 'sent'">✓</template>
+              <template v-else>✗ 未送达</template>
+            </span>
+          </div>
+          <div v-if="!messages.length" class="hint empty">问点什么吧，比如"门票多少钱""缆车几点停运"</div>
         </div>
-        <span v-if="m.role === 'user'" class="status">
-          <template v-if="m.status === 'sending'">发送中…</template>
-          <template v-else-if="m.status === 'sent'">✓</template>
-          <template v-else>✗ 未送达</template>
-        </span>
-      </div>
-      <div v-if="!messages.length" class="hint empty">问点什么吧，比如"门票多少钱""缆车几点停运"</div>
-    </div>
 
-    <div class="input-row">
-      <input
-        v-model="draft"
-        maxlength="500"
-        placeholder="输入问题（回车发送，≤500 字）"
-        @keyup.enter="send()"
-      />
-      <button :disabled="!draft.trim() || sending" @click="send()">发送</button>
+        <div class="input-row">
+          <input
+            v-model="draft"
+            maxlength="500"
+            placeholder="输入问题（回车发送，≤500 字）"
+            @keyup.enter="send()"
+          />
+          <button :disabled="!draft.trim() || sending" @click="send()">发送</button>
+        </div>
+      </div>
+
+      <DigitalHumanPanel ref="dhPanel" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.chat-view { max-width: 760px; margin: 0 auto; }
+.chat-view { max-width: 1020px; margin: 0 auto; }
+/* DH-6：聊天主列 + 数字人面板两栏布局（窄屏自动折行） */
+.chat-layout { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+.chat-main { flex: 1 1 480px; min-width: 0; max-width: 760px; }
 .hint { color: #8a94a6; font-size: 12px; }
 .dot { margin-left: 8px; font-weight: 600; }
 .dot.open { color: #1fa667; }
