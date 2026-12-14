@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
-"""按双人评阅+仲裁结果回填真实管线第一轮 CSV（评阅人A/评阅人B/仲裁备注）。"""
+"""按双人评阅+仲裁结果回填评测 CSV（评阅人A/评阅人B/仲裁备注）。
+
+用法：
+    python fill_review.py --src <原始评测CSV> [--dst <输出CSV>]
+--src 为组长下发的原始评测 CSV（utf-8-sig，含空白的评阅人A/B/仲裁备注列）；
+省略 --dst 时就地回填 --src 文件。
+"""
+import argparse
 import csv
 from pathlib import Path
-
-SRC = Path(r"C:\Users\KXF\OneDrive\xwechat_files\wxid_itic035tgrf622_cbcf\msg\file\2026-12\评测结果-RAG真实管线第一轮.csv")
-DST = Path(r"D:\软件\Digital-Human-for-scenic-area-tours\tools\eval-g6\评测结果-RAG真实管线第一轮.csv")
 
 # 评阅人A（组长复核口径：原13道标记题中 4 partial转对 + #70转对，其余错题保持）
 A_PARTIAL = {50, 51}
@@ -33,7 +37,14 @@ def grade(qid: int, partial: set, wrong: set) -> str:
         return "partial"
     return "对"
 
-with SRC.open(encoding="utf-8-sig", newline="") as f:
+parser = argparse.ArgumentParser(description="回填双人评阅与仲裁备注到评测结果 CSV")
+parser.add_argument("--src", required=True, help="原始评测 CSV 路径（utf-8-sig）")
+parser.add_argument("--dst", help="输出 CSV 路径；省略时就地覆盖 --src")
+args = parser.parse_args()
+src = Path(args.src)
+dst = Path(args.dst) if args.dst else src
+
+with src.open(encoding="utf-8-sig", newline="") as f:
     rows = list(csv.DictReader(f))
     fields = list(rows[0].keys())
 
@@ -55,7 +66,7 @@ for r in rows:
     b_cnt[b] += 1
     final_cnt[final] += 1
 
-with DST.open("w", encoding="utf-8-sig", newline="") as f:
+with dst.open("w", encoding="utf-8-sig", newline="") as f:
     w = csv.DictWriter(f, fieldnames=fields)
     w.writeheader()
     w.writerows(rows)
@@ -63,4 +74,4 @@ with DST.open("w", encoding="utf-8-sig", newline="") as f:
 print("A:", a_cnt, "准确率", a_cnt["对"], "%")
 print("B:", b_cnt, "准确率", b_cnt["对"], "%")
 print("终稿(仲裁后):", final_cnt, "准确率", final_cnt["对"], "%")
-print("→", DST)
+print("→", dst)
