@@ -1,5 +1,7 @@
 package com.scenic.digitalhuman.controller;
 
+import com.scenic.digitalhuman.common.BizException;
+import com.scenic.digitalhuman.common.ErrorCode;
 import com.scenic.digitalhuman.common.Result;
 import com.scenic.digitalhuman.service.SpotService;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,10 @@ public class SpotController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
             @RequestParam(required = false) String sort) {
+        // 分页边界校验：与 QaController.history()（QA-3）口径保持一致，防止 page=0/负数被静默接受（BUG-001）
+        if (page < 1 || size < 1 || size > 100) {
+            throw new BizException(ErrorCode.BAD_PARAM, "page 从 1 开始，size 范围 1~100");
+        }
         return Result.success(spotService.list(name, page, size, sort));
     }
 
