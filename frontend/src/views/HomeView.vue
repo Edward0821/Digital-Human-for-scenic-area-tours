@@ -88,9 +88,13 @@ let recTimer = null
 
 function normalizeRec(list) {
   // 兼容两种出参：[{itemId,score}] 数组 或 ["itemId"] 字符串数组
+  // BUG-002（展示层过滤）：画像里混有页面级 itemId（stay 事件用路由名，如 "search"），
+  // 只保留能映射到景点列表的条目，非景点 itemId 不上推荐位（口径统一方案本周稍后做）
+  const known = new Set(spots.value.map((s) => s.itemId))
   return (list || [])
     .map((it) => (typeof it === 'string' ? { itemId: it } : it))
     .filter((it) => it && it.itemId)
+    .filter((it) => known.has(it.itemId))
     .slice(0, 6)
 }
 
