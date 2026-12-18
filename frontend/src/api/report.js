@@ -7,7 +7,7 @@
  *   negative → { list:[{question, badCount, lastAt}] }       （RPT-7 差评问题 TopN）
  *
  * 复用既有聚合，不为报告页新造口径：
- * - RPT-4 /admin/dashboard/trends 的 satisfaction{good,bad} 是 RPT-5 未上线时的降级口径
+ * - RPT-4 /admin/dashboard/trends 的 satisfaction{good,bad} 是 RPT-5 暂不可用时的降级口径
  *   （近 7 天），降级结果以 scope='WEEK' 标记，页面明确标注数据范围，不冒充全量；
  * - QA-4 /qa/hot-questions（复用 api/dashboard.getHotQuestions）作差评 × 热门交叉分析。
  *
@@ -47,7 +47,7 @@ const MOCK_NEGATIVE = {
 
 /**
  * RPT-5 满意度总览（全量口径：total = 已评价数 GOOD+BAD）。
- * RPT-5 未上线/失败时自动降级 RPT-4 的近 7 天口径（scope='WEEK' 交给页面标注）；
+ * RPT-5 暂不可用/失败时自动降级 RPT-4 的近 7 天口径（scope='WEEK' 交给页面标注）；
  * RPT-4 也失败（后端整体不可达）则保持 reject，由页面顶部 banner 兜底。
  */
 export async function getSatisfactionSummary() {

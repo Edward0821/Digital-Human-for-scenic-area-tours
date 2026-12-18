@@ -131,7 +131,7 @@ onMounted(load)
     </div>
 
     <div v-if="summary?.scope === 'WEEK'" class="scope-note">
-      RPT-5 全量聚合接口未上线：当前好评率按"近 7 天"口径降级显示（数据源 RPT-4），接口上线后自动切全量。
+      RPT-5 全量聚合暂不可用：当前好评率按"近 7 天"口径降级显示（数据源 RPT-4），恢复后自动切全量。
     </div>
 
     <div class="panels">
@@ -144,7 +144,7 @@ onMounted(load)
         </div>
         <div v-if="loading" class="panel-empty">加载中…</div>
         <div v-else-if="!trend" class="panel-hint">
-          按日聚合接口（RPT-6）暂不可用——契约已交付后端（见 docs/追加B 交付说明），上线后此区自动出图。
+          按日聚合接口（RPT-6）暂不可用——请确认后端已启动且已登录 ADMIN，点右上角"立即刷新"重试。
         </div>
         <div v-else-if="!trendHasData()" class="panel-empty">暂无评价数据——游客在聊天页评价后这里自动出图</div>
         <div v-else class="bars">
@@ -168,7 +168,7 @@ onMounted(load)
         <h3>差评问题 Top{{ NEG_LIMIT }}（关联热门问题交叉）</h3>
         <div v-if="loading" class="panel-empty">加载中…</div>
         <div v-else-if="!negative" class="panel-hint">
-          差评聚合接口（RPT-7）暂不可用——契约已交付后端（见 docs/追加B 交付说明），上线后此区自动出榜。
+          差评聚合接口（RPT-7）暂不可用——请确认后端已启动且已登录 ADMIN，点右上角"立即刷新"重试。
         </div>
         <div v-else-if="!negative.list.length" class="panel-empty">暂无差评记录——继续保持</div>
         <ol v-else class="neg-list">
