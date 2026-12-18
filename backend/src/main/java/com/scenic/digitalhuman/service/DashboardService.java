@@ -33,6 +33,8 @@ import java.util.Map;
 public class DashboardService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ISO_LOCAL_DATE;
+    /** RPT-7 lastAt 出参格式（追加B） */
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final QaRecordMapper qaRecordMapper;
     private final StringRedisTemplate redis;
@@ -110,6 +112,112 @@ public class DashboardService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("daily", daily);                 // [{date:"2026-12-01", count:12}, ...]
         data.put("satisfaction", satisfaction);   // {good:8, bad:2}
+        return data;
+    }
+
+    /**
+     * RPT-5：全量满意度总览（第十五周追加B，K2005XF 自研实现）。
+     * total 只统计已评价记录（GOOD/BAD），与 RPT-6 按日 total 同口径；
+     * 区别于 trends() 的"近 7 天"窗口——报告页的好评率是全量口径（验收：与 QA-2 实测一致）。
+     */
+    public Map<String, Object> satisfactionSummary() {
+        // 聚合下推 MySQL（与 realtime() 的 AVG 同口径）：一次 COUNT + 条件 SUM，不拉全表进内存
+        List<Map<String, Object>> agg = qaRecordMapper.selectMaps(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<QaRecord>()
+                        .select("COUNT(satisfaction) AS total",
+                                "COALESCE(SUM(satisfaction = 'GOOD'), 0) AS good",
+                                "COALESCE(SUM(satisfaction = 'BAD'), 0) AS bad"));
+        long total = 0;
+        long good = 0;
+        long bad = 0;
+        if (!agg.isEmpty() && agg.get(0).get("total") != null) {
+            Map<String, Object> row = agg.get(0);
+            total = ((Number) row.get("total")).longValue();
+            good = ((Number) row.getOrDefault("good", 0)).longValue();
+            bad = ((Number) row.getOrDefault("bad", 0)).longValue();
+        }
+        long rated = good + bad;
+        long goodRate = rated == 0 ? 0 : Math.round(good * 100.0 / rated);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("total", total);        // 已评价记录数（GOOD+BAD；未评价 NULL 不计入）
+        data.put("good", good);
+        data.put("bad", bad);
+        data.put("goodRate", goodRate);  // 好评率百分整数（BR-10）；无评价为 0，前端按空态显示"暂无"
+        return data;
+    }
+
+    /** RPT-6：近 days 天满意度按日聚合（第十五周追加B）。缺日补 0（前端柱图不断档），按日期从旧到新排 */
+    public Map<String, Object> satisfactionTrend(int days) {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(days - 1L);   // 含今天共 days 天
+
+        // DATE(created_at) 分组：idx_created_at 先按时间窗收敛行数，课设体量毫秒级
+        List<Map<String, Object>> rows = qaRecordMapper.selectMaps(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<QaRecord>()
+                        .select("DATE(created_at) AS d",
+                                "COALESCE(SUM(satisfaction = 'GOOD'), 0) AS good",
+                                "COALESCE(SUM(satisfaction = 'BAD'), 0) AS bad",
+                                "COUNT(satisfaction) AS total")
+                        .ge("created_at", start.atStartOfDay())
+                        .lt("created_at", today.plusDays(1).atStartOfDay())
+                        .groupBy("DATE(created_at)"));
+
+        // 近 days 天每天一条，无数据的天补 0；按日期从旧到新排（与 trends() 同款手法）
+        Map<String, Map<String, Object>> byDay = new LinkedHashMap<>();
+        for (int i = 0; i < days; i++) {
+            String key = start.plusDays(i).format(DAY);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("date", key);
+            item.put("good", 0L);
+            item.put("bad", 0L);
+            item.put("total", 0L);
+            byDay.put(key, item);
+        }
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = byDay.get(String.valueOf(row.get("d"))); // java.sql.Date.toString()=yyyy-MM-dd
+            if (item == null) {
+                continue;   // 时区/脏数据防护：窗口外日期丢弃
+            }
+            item.put("good", ((Number) row.getOrDefault("good", 0)).longValue());
+            item.put("bad", ((Number) row.getOrDefault("bad", 0)).longValue());
+            item.put("total", ((Number) row.getOrDefault("total", 0)).longValue());
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("days", days);
+        data.put("list", new ArrayList<>(byDay.values()));   // [{date:"2026-12-05", good:2, bad:1, total:3}, ...]
+        return data;
+    }
+
+    /** RPT-7：差评问题 TopN（第十五周追加B）。按 question 文本聚合 BAD 评价——差评 × 热门交叉分析的数据源 */
+    public Map<String, Object> negativeQuestions(int limit) {
+        List<Map<String, Object>> rows = qaRecordMapper.selectMaps(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<QaRecord>()
+                        .select("question", "COUNT(*) AS bad_count", "MAX(created_at) AS last_at")
+                        .eq("satisfaction", "BAD")
+                        .groupBy("question")
+                        .orderByDesc("bad_count")       // ORDER BY 别名（MySQL 支持），比 COUNT(*) 直排稳
+                        .last("LIMIT " + limit));       // limit 已由 controller 校验 1~20，无注入面
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("question", row.get("question"));
+            item.put("badCount", ((Number) row.getOrDefault("bad_count", 0)).longValue());
+            Object lastAt = row.get("last_at");
+            String lastAtStr = null;
+            if (lastAt instanceof java.time.LocalDateTime) {
+                lastAtStr = ((java.time.LocalDateTime) lastAt).format(TIME_FMT);
+            } else if (lastAt != null) {
+                lastAtStr = String.valueOf(lastAt);     // 兼容驱动返回 Timestamp/字符串的形态
+            }
+            item.put("lastAt", lastAtStr);
+            list.add(item);
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("list", list);   // [{question:"...", badCount:3, lastAt:"2026-12-18 10:21:05"}, ...]
         return data;
     }
 }
