@@ -7,6 +7,7 @@ import PermView from '../views/PermView.vue'
 import AuditView from '../views/AuditView.vue'
 import ChatView from '../views/ChatView.vue'
 import DashboardView from '../views/DashboardView.vue'
+import ReportView from '../views/ReportView.vue'
 import SearchView from '../views/SearchView.vue'
 import { isLoggedIn, isAdmin } from '../api/auth'
 
@@ -63,6 +64,14 @@ const router = createRouter({
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
+      meta: { requiresAdmin: true },
+    },
+    {
+      // 满意度报告页（第十五周追加 B RPT-5~7）：仅 ADMIN，守卫与 /dashboard 同款；
+      // 接口侧建议复用 @SaCheckPermission("rpt:view")（契约见 docs/追加B-满意度报告页-交付说明-第7组.md）
+      path: '/report',
+      name: 'report',
+      component: ReportView,
       meta: { requiresAdmin: true },
     },
   ],
