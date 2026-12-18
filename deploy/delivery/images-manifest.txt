@@ -1,0 +1,20 @@
+# 第三方镜像清单（交付包第三方依赖，目标机按此拉取）
+
+> 自建镜像（backend / backend2 / web / es-demo-es）由 export-images.sh 导出 tar 随包走；
+> 第三方镜像优先走 DaoCloud 源在线拉取（docker.io 直连被墙——踩坑清单 #2）。
+> 若目标机完全离线，用 `THIRD_PARTY=1 bash export-images.sh` 连第三方一起导出。
+
+| 镜像 | tag | 用途 | 对应 compose |
+|---|---|---|---|
+| docker.m.daocloud.io/library/mysql | 8.0 | 数据库 | docker-compose.yml |
+| docker.m.daocloud.io/library/redis | 8.0 | 缓存/会话/RAG（内置 RediSearch） | docker-compose.yml |
+| docker.m.daocloud.io/apache/kafka | 3.7.0 | 消息队列（KRaft 单机） | docker-compose.kafka.yml |
+| docker.m.daocloud.io/library/flink | 1.20.0-java17 | 流式计算 | docker-compose.flink.yml |
+| docker.m.daocloud.io/kibana | 8.15.0 | ES 控制台 | docker-compose.search.yml |
+| nginx | 1.27 | 前端镜像运行层（构建依赖，运行时含在 web 镜像内） | Dockerfile.frontend |
+
+一键拉取（Git Bash）：
+```bash
+while read -r img; do docker pull "$img"; done < <(grep '^docker\|^nginx' images-manifest.txt | grep -v '^#' | awk '{print $1":"$2}')
+```
+（或逐条复制上表 `镜像:tag` 执行 docker pull）
