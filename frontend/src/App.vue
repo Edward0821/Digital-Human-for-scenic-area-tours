@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { authState, clearLogin } from './api/auth'
 import { http } from './api/http'
@@ -11,6 +12,40 @@ function logout() {
     router.push('/login')
   })
 }
+
+/**
+ * 动态菜单（补强 K-1）：导航由后端权限数据驱动渲染。
+ * - 公共项：游客问答/搜索/聊天，所有访客可见（路由本身不加守卫，老师场景即游客可用）
+ * - 管理项：PERM-1（GET /permissions）返回的 perm_code 决定是否渲染，
+ *   映射与 sys_permission 数据一致（menu:admin→/admin、file:manage→/files、
+ *   perm:manage→/perm、log:audit→/audit、rpt:view→/dashboard+/report）
+ * - 权限数据缺失时按 ADMIN 角色回退（PERM-1 拉取失败不丢菜单，可用性兜底）
+ * - 未登录/VISITOR：管理项全部隐藏——切换角色登录菜单即变化（演示画面）
+ * 真正的鉴权在后端 Sa-Token 注解（前端不可信，slide15 口诀），本过滤只是体验层。
+ */
+const PUBLIC_NAV = [
+  { to: '/', label: '游客问答' },
+  { to: '/search', label: '景点搜索' },
+  { to: '/chat', label: '实时聊天' },
+]
+
+const ADMIN_NAV = [
+  { to: '/admin', label: '管理后台', perm: 'menu:admin' },
+  { to: '/files', label: '文件存储', perm: 'file:manage' },
+  { to: '/perm', label: '权限管理', perm: 'perm:manage' },
+  { to: '/audit', label: '审计中心', perm: 'log:audit' },
+  { to: '/dashboard', label: '数据大屏', perm: 'rpt:view' },
+  { to: '/report', label: '满意度报告', perm: 'rpt:view' },
+]
+
+const navItems = computed(() => {
+  const hasPermData = authState.perms.length > 0
+  const adminItems = ADMIN_NAV.filter((it) => {
+    if (!authState.loggedIn) return false
+    return hasPermData ? authState.perms.includes(it.perm) : authState.admin
+  })
+  return [...PUBLIC_NAV, ...adminItems]
+})
 </script>
 
 <template>
@@ -18,15 +53,7 @@ function logout() {
     <header class="header">
       <span class="brand">景区导览服务 AI 数字人系统（第 7 组）</span>
       <nav>
-        <RouterLink to="/">游客问答</RouterLink>
-        <RouterLink to="/search">景点搜索</RouterLink>
-        <RouterLink to="/chat">实时聊天</RouterLink>
-        <RouterLink to="/admin">管理后台</RouterLink>
-        <RouterLink to="/files">文件存储</RouterLink>
-        <RouterLink v-if="authState.admin" to="/perm">权限管理</RouterLink>
-        <RouterLink v-if="authState.admin" to="/audit">审计中心</RouterLink>
-        <RouterLink v-if="authState.admin" to="/dashboard">数据大屏</RouterLink>
-        <RouterLink v-if="authState.admin" to="/report">满意度报告</RouterLink>
+        <RouterLink v-for="it in navItems" :key="it.to" :to="it.to">{{ it.label }}</RouterLink>
         <span v-if="authState.loggedIn" class="user-area">
           {{ authState.user.username }}（{{ authState.user.role }}）
           <a href="#" @click.prevent="logout">退出</a>
