@@ -18,6 +18,7 @@ import com.scenic.digitalhuman.service.RecognizeService;
 import com.scenic.digitalhuman.service.RecommendService;
 import com.scenic.digitalhuman.service.SearchService;
 import com.scenic.digitalhuman.service.SpotService;
+import com.scenic.digitalhuman.service.TtsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,7 @@ class ParamValidationMockMvcTest {
     @Mock private QaService qaService;
     @Mock private QaHotQuestionService hotQuestionService;
     @Mock private RecognizeService recognizeService;
+    @Mock private TtsService ttsService;
     @Mock private AuthService authService;
     @Mock private CaptchaService captchaService;
 
@@ -75,7 +77,7 @@ class ParamValidationMockMvcTest {
                         new DictController(dictService),
                         new SearchController(searchService),
                         new PermController(permissionService),
-                        new QaController(qaService, hotQuestionService, recognizeService),
+                        new QaController(qaService, hotQuestionService, recognizeService, ttsService),
                         new AuthController(authService, captchaService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

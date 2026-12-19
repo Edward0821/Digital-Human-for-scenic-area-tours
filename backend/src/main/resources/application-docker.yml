@@ -24,3 +24,17 @@ server:
       prefix: access
       # 来源 IP | 方法+路径 | 状态码 | 耗时ms
       pattern: '%h "%r" %s %Dms'
+
+# 云能力密钥（第十五周）：容器环境走环境变量注入——识景 Qwen3-VL / TTS CosyVoice2，
+# 不配则对应功能降级（识景返回明确错误、TTS 前端降级本地播报），主链路问答不受影响
+app:
+  recognize:
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${RECOGNIZE_API_KEY:}
+    model: Qwen/Qwen3-VL-32B-Instruct
+    timeout-seconds: 30
+  tts:
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${TTS_API_KEY:}
+    model: FunAudioLLM/CosyVoice2-0.5B
+    timeout-seconds: 30

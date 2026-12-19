@@ -68,6 +68,13 @@ app:
     api-key: ${RECOGNIZE_API_KEY:}
     model: Qwen/Qwen3-VL-32B-Instruct
     timeout-seconds: 30
+  tts:
+    # 第十五周：云端 TTS 播报（CosyVoice2-0.5B，内置音色 anna/claire/diana 等，真实音色差异）
+    # api-key 不配时接口返回 503，前端自动降级浏览器本地 speechSynthesis（追加 C 原方案兜底）
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${TTS_API_KEY:}
+    model: FunAudioLLM/CosyVoice2-0.5B
+    timeout-seconds: 30
 
 # Sa-Token（第九周鉴权框架）：token 走 Authorization: Bearer 头，会话存 Redis
 # 登出=服务端销毁会话（slide12）；timeout 2h 对应"令牌短时效"

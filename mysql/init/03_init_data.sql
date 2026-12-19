@@ -43,9 +43,9 @@ INSERT IGNORE INTO sys_dict (dict_type, code, name, sort) VALUES
     ('DH_OUTFIT',    'GUIDE',   '讲解员正装', 1),
     ('DH_OUTFIT',    'LEISURE', '休闲装', 2),
     ('DH_OUTFIT',    'TRADITIONAL', '传统服饰', 3),
-    ('VOICE_STYLE',  'zh-CN-XiaoxiaoNeural',  '晓晓（温柔女声）', 1),
-    ('VOICE_STYLE',  'zh-CN-YunxiNeural',     '云希（亲和男声）', 2),
-    ('VOICE_STYLE',  'zh-CN-YunyangNeural',   '云扬（播音男声）', 3);
+    ('VOICE_STYLE',  'zh-CN-XiaoxiaoNeural',  '温柔女声', 1),
+    ('VOICE_STYLE',  'zh-CN-XiaoyiNeural',    '活泼女声', 2),
+    ('VOICE_STYLE',  'zh-CN-XiaohanNeural',   '沉稳女声', 3);
 
 -- -------------------------------------------------------------
 -- 景点（后台无维护页面，脚本预置；第十三周追加任务二补真实数据）
