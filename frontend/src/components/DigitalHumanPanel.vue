@@ -4,15 +4,18 @@
  *
  * 设计口径（对照任务文档与 docs/前端组件化标准-第7组.md）：
  * - 本期 2D 虚拟形象：静态立绘 + 说话中状态（CSS 呼吸灯两帧切换），零 GPU 依赖
- * - 语音播报：浏览器原生 speechSynthesis（零依赖），问答 AI 回复时自动播报
+ * - 语音播报：云端 TTS（CosyVoice2 真音色，声音风格字典真实生效）→ 失败降级浏览器
+ *   speechSynthesis（追加 C 原方案兜底）——两级播报链，降级不阻塞
  * - 视频挂载位：预留 <video> 隐藏占位——后续 Wav2Lip AI 口型视频决议通过时零改结构接入
  * - 组件化：UI 用已注册的 Element Plus（el-card/el-switch/el-tag）组合，不新造轮子
  *
- * 素材来源：立绘为 AI 生成（本组自行生成，无第三方版权风险），文件 assets/digital-human-2d.png
+ * 素材来源：立绘为 AI 生成（本组自行生成，无第三方版权风险），assets/digital-human-2d.png
+ * 与 digital-human-lively.jpg（活泼形象，同一角色橙白制服设定）
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { http } from '../api/http'
 import avatarImg from '../assets/digital-human-2d.png'
+import livelyImg from '../assets/digital-human-lively.jpg'
 
 // ============ 说话状态（供 CSS 两帧动画与状态标签使用） ============
 const speaking = ref(false)
@@ -56,42 +59,35 @@ const currentAppearance = computed(
 )
 
 /**
- * 声音风格 → 播报参数映射（真实行为，不是摆设）：
- * 字典 code 是音色名（zh-CN-XiaoxiaoNeural 等），浏览器 speechSynthesis 只有系统声优，
- * 所以把"风格"映射到 pitch/rate 参数上模拟音色差异：温柔→高音调慢语速，沉稳→低音调慢语速。
- * 未匹配到的 code 走默认参数（新增字典项无需改前端，降级合理）。
+ * 形象字典 code → 立绘文件（真换图，不是换色调）：
+ * LIVELY → 活泼形象立绘（橙白制服）；CLASSIC → 经典立绘（蓝制服）；
+ * 未知 code（管理端新增字典项）回退经典立绘——降级合理且不崩。
  */
-function voiceParams(code) {
-  if (/Xiaoxiao/i.test(code)) return { pitch: 1.25, rate: 1.0 } // 温柔女声
-  if (/Yunxi/i.test(code)) return { pitch: 0.95, rate: 1.1 } // 亲和男声
-  if (/Yunyang/i.test(code)) return { pitch: 0.85, rate: 0.95 } // 磁性男声
-  return { pitch: 1.0, rate: 1.1 } // 默认
+const avatarSrc = computed(() =>
+  /LIVELY/i.test(appearanceCode.value) ? livelyImg : avatarImg,
+)
+
+// ============ 云端 TTS（第十五周）：CosyVoice2 真音色 → 失败降级本地 speechSynthesis ============
+let currentAudio = null
+
+/** 停掉两条播报链的当前输出（云 TTS Audio + 本地 synth） */
+function stopPlayback() {
+  if (currentAudio) {
+    currentAudio.pause()
+    currentAudio = null
+  }
+  window.speechSynthesis?.cancel()
+  speaking.value = false
 }
 
-/** 从可用语音里挑一个中文声优（不同浏览器命名不同，挑不到就用默认） */
-function pickZhVoice() {
-  const voices = window.speechSynthesis?.getVoices?.() || []
-  return voices.find((v) => /zh|Chinese|中文/i.test(v.lang + v.name)) || null
-}
-
-/**
- * 播报一段文本（问答 AI 回复时由 ChatView 调用）。
- * - 播报前 cancel 掉上一条（连问时旧播报立刻让位，不积压）
- * - speaking 状态绑定 utterance 生命周期：onstart 置 true，onend/onerror 复位
- * - 浏览器不支持 / 用户关闭开关 → 静默跳过，绝不影响聊天主流程（与全局"失败静默"口径一致）
- */
-function speak(text) {
-  if (!voiceOn.value || !text) return
+/** 降级链：浏览器本地 speechSynthesis（云 TTS 不可用时兜底） */
+function localSpeak(text) {
   const synth = window.speechSynthesis
   if (!synth) return // 老浏览器不支持：2D 形象照常展示，只是不发声
-  synth.cancel()
   const u = new SpeechSynthesisUtterance(String(text))
   u.lang = 'zh-CN'
-  // 声音风格来自字典（卡 A-3）：选中风格 → pitch/rate 参数，播报音色真实变化
-  const params = voiceParams(voiceCode.value)
-  u.rate = params.rate
-  u.pitch = params.pitch
-  const v = pickZhVoice()
+  const voices = synth.getVoices?.() || []
+  const v = voices.find((x) => /zh|Chinese|中文/i.test(x.lang + x.name))
   if (v) u.voice = v
   u.onstart = () => (speaking.value = true)
   u.onend = () => (speaking.value = false)
@@ -99,18 +95,48 @@ function speak(text) {
   synth.speak(u)
 }
 
-/** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
-function toggleVoice(on) {
-  if (!on) {
-    window.speechSynthesis?.cancel()
-    speaking.value = false
+/**
+ * 播报一段文本（问答 AI 回复时由 ChatView 调用；试听按钮 force=true 绕过开关）。
+ * 主链：GET /qa/tts（CosyVoice2 真音色，声音风格字典真实生效）→ mp3 交 <audio> 播放；
+ * 云端失败（未配 key/超时）→ 降级浏览器本地 speechSynthesis，绝不阻塞聊天主流程。
+ */
+async function speak(text, force = false) {
+  if ((!voiceOn.value && !force) || !text) return
+  stopPlayback()
+  speaking.value = true
+  try {
+    const q = encodeURIComponent(String(text).slice(0, 200))
+    const resp = await fetch(`/api/v1/qa/tts?text=${q}&code=${encodeURIComponent(voiceCode.value)}`)
+    if (!resp.ok) throw new Error(`tts-${resp.status}`)
+    const url = URL.createObjectURL(await resp.blob())
+    const audio = new Audio(url)
+    const cleanup = () => {
+      speaking.value = false
+      URL.revokeObjectURL(url)
+      if (currentAudio === audio) currentAudio = null
+    }
+    audio.onended = cleanup
+    audio.onerror = cleanup
+    currentAudio = audio
+    await audio.play()
+  } catch {
+    localSpeak(text) // 降级：追加 C 原方案（本地声优 + pitch/rate 调参）
   }
 }
 
+/** 试听当前声音风格：固定短句立刻出声，切换风格后点一下即可对比云端真音色差异（绕过语音开关） */
+function previewVoice() {
+  if (!voiceCode.value) return
+  speak('您好，我是景区数字人小导，很高兴为您讲解乐山大佛。', true)
+}
+
+/** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
+function toggleVoice(on) {
+  if (!on) stopPlayback()
+}
+
 // 离开页面时停播，避免声音跨页面残留
-onUnmounted(() => {
-  window.speechSynthesis?.cancel()
-})
+onUnmounted(stopPlayback)
 
 defineExpose({ speak })
 </script>
@@ -126,9 +152,10 @@ defineExpose({ speak })
       </div>
     </template>
 
-    <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU） -->
+    <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU）；
+         形象字典切换真换立绘文件（CLASSIC 蓝制服 / LIVELY 橙白制服，未知 code 回退经典） -->
     <div class="dh-stage" :class="{ talking: speaking }">
-      <img class="dh-avatar" :src="avatarImg" alt="数字人导览员 2D 形象" />
+      <img class="dh-avatar" :src="avatarSrc" alt="数字人导览员形象" />
       <span class="dh-halo" aria-hidden="true"></span>
     </div>
 
@@ -160,15 +187,18 @@ defineExpose({ speak })
       </label>
       <label class="dh-setting">
         <span>声音风格</span>
-        <el-select
-          v-model="voiceCode"
-          size="small"
-          :disabled="!voiceList.length"
-          placeholder="字典加载中"
-          style="width: 130px"
-        >
-          <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />
-        </el-select>
+        <span class="voice-ctl">
+          <el-select
+            v-model="voiceCode"
+            size="small"
+            :disabled="!voiceList.length"
+            placeholder="字典加载中"
+            style="width: 118px"
+          >
+            <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />
+          </el-select>
+          <button class="preview-btn" type="button" title="播一句固定短句，对比云端真音色" @click="previewVoice">试听</button>
+        </span>
       </label>
     </div>
 
@@ -223,6 +253,13 @@ defineExpose({ speak })
   display: flex; align-items: center; justify-content: space-between;
   font-size: 12px; color: #8a94a6;
 }
+.voice-ctl { display: flex; align-items: center; gap: 6px; }
+.preview-btn {
+  padding: 3px 8px; border: 1px solid #bcd4f5; background: #f0f4fb; color: #2f6fed;
+  border-radius: 6px; cursor: pointer; font-size: 12px; white-space: nowrap;
+}
+.preview-btn:hover { background: #e2ecfd; }
+.preview-btn:active { transform: scale(0.95); }
 
 /* 视频模式占位：启用后替代 2D 形象区域上方的展示（本期不可见） */
 .dh-video { width: 100%; border-radius: 12px; margin-top: 8px; }
