@@ -2,14 +2,17 @@
 /**
  * 数据大屏（第十三周追加三 RPT-3/4）：真数据版。
  *
- * 组件化口径：整页只组合既有能力——api/http（axios 封装）+ api/dashboard（RPT-3/4），
- * 图表用原生 CSS 柱状/div 圆环（不新造 echarts 依赖）；新页面只组合不新造。
+ * 组件化口径：整页只组合既有能力——api/http（axios 封装）+ api/dashboard（RPT-3/4）
+ * + utils/charts（ECharts 按需引入 + 防泄漏三件套）；新页面只组合不新造。
+ * 核心图表用真 ECharts（星号必选框架）：柱状图/环图均为 echarts 实例渲染，
+ * 60s 刷新走 setOption merge 原地更新——不重建实例、不重播动画、卸载统一 dispose。
  *
  * 刷新节奏：60s 拉一次（决策 16：大屏看趋势不看瞬时，秒级无决策价值还徒增 DB 压力）。
  * 每次提问后今日 PV +1（后端 QA-1 INCR），下一轮刷新就能看到变化。
  */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { getRealtime, getTrends, getHotQuestions } from '../api/dashboard'
+import { useChart, CHART_COLORS } from '../utils/charts'
 
 const realtime = ref({ pv: 0, totalQa: 0, avgLatency: 0 })
 const trends = ref({ daily: [], satisfaction: { good: 0, bad: 0 } })
@@ -21,8 +24,65 @@ const REFRESH_SEC = 60
 const countdown = ref(REFRESH_SEC)
 let ticker = null
 
+/** 两个图表容器与实例句柄（单例复用，见 utils/charts） */
+const barsEl = ref(null)
+const donutEl = ref(null)
+const barsChart = useChart(barsEl)
+const donutChart = useChart(donutEl)
+
 /** 千分位：大屏动辄四位数，不加分隔符读起来费劲 */
 const fmt = (n) => Number(n || 0).toLocaleString('zh-CN')
+
+/** 近 7 天问答量柱状图 option：merge 更新只过渡变化数据，不重播入场动画 */
+function renderBars() {
+  const daily = trends.value.daily || []
+  barsChart.render({
+    grid: { left: 44, right: 12, top: 30, bottom: 30 },
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      type: 'category',
+      data: daily.map((d) => String(d.date || '').slice(5)),
+      axisTick: { show: false },
+    },
+    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#eef1f6' } } },
+    series: [{
+      name: '问答量',
+      type: 'bar',
+      data: daily.map((d) => d.count || 0),
+      barWidth: '42%',
+      itemStyle: { color: CHART_COLORS.primary, borderRadius: [4, 4, 0, 0] },
+      label: { show: true, position: 'top', color: '#1f3a5f' },
+    }],
+  })
+}
+
+/** 满意度分布环图 option：环心好评率，空数据 title 显示"暂无"不画假数据 */
+function renderDonut() {
+  const { good = 0, bad = 0 } = trends.value.satisfaction || {}
+  const rated = good + bad > 0
+  donutChart.render({
+    title: {
+      text: rated ? `${goodPercent()}%` : '暂无',
+      left: 'center',
+      top: '36%',
+      textStyle: { fontSize: 24, fontWeight: 500, color: '#1f3a5f' },
+    },
+    tooltip: { trigger: 'item', formatter: '{b}: {c}（{d}%）' },
+    legend: { bottom: 0, icon: 'circle', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
+    series: [{
+      type: 'pie',
+      radius: ['58%', '82%'],
+      center: ['50%', '46%'],
+      label: { show: false },
+      data: rated
+        ? [
+            { name: '好评', value: good, itemStyle: { color: CHART_COLORS.good } },
+            { name: '差评', value: bad, itemStyle: { color: CHART_COLORS.bad } },
+          ]
+        : [],
+    }],
+  })
+}
 
 async function load() {
   loading.value = true
@@ -37,8 +97,13 @@ async function load() {
   if (rtRes.status === 'fulfilled' && rtRes.value) realtime.value = rtRes.value
   else if (rtRes.status === 'rejected') fails.push('实时数据')
 
-  if (trRes.status === 'fulfilled' && trRes.value) trends.value = trRes.value
-  else if (trRes.status === 'rejected') fails.push('趋势')
+  if (trRes.status === 'fulfilled' && trRes.value) {
+    trends.value = trRes.value
+    renderBars()
+    renderDonut()
+  } else if (trRes.status === 'rejected') {
+    fails.push('趋势')
+  }
 
   if (hotRes.status === 'fulfilled' && hotRes.value?.list) hotList.value = hotRes.value.list
   else if (hotRes.status === 'rejected') fails.push('热门问题')
@@ -47,10 +112,6 @@ async function load() {
   if (!fails.length) lastUpdate.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
   countdown.value = REFRESH_SEC
   loading.value = false
-}
-
-function maxCount() {
-  return Math.max(1, ...(trends.value.daily || []).map((d) => d.count || 0))
 }
 
 function hasRating() {
@@ -125,30 +186,17 @@ onUnmounted(() => {
     <div class="panels">
       <section class="panel">
         <h3>近 7 天问答量</h3>
-        <div v-if="loading" class="panel-empty">加载中…</div>
-        <div v-else-if="!trends.daily.length" class="panel-empty">暂无数据</div>
-        <div v-else class="bars">
-          <div v-for="d in trends.daily" :key="d.date" class="bar-col">
-            <div class="bar-track">
-              <div class="bar-fill" :style="{ height: (d.count / maxCount() * 100) + '%' }"></div>
-            </div>
-            <span class="bar-num">{{ d.count }}</span>
-            <span class="bar-date">{{ String(d.date || '').slice(5) }}</span>
-          </div>
+        <div class="chart-wrap">
+          <div ref="barsEl" class="chart-box"></div>
+          <div v-if="loading" class="panel-empty overlay">加载中…</div>
+          <div v-else-if="!trends.daily.length" class="panel-empty overlay">暂无数据</div>
         </div>
       </section>
 
       <section class="panel">
         <h3>满意度分布</h3>
-        <div class="donut-wrap">
-          <div class="donut" :style="{ background: hasRating() ? `conic-gradient(#2e7d32 0 ${goodPercent()}%, #c62828 ${goodPercent()}% 100%)` : '#e9edf2' }">
-            <div class="donut-inner">{{ hasRating() ? goodPercent() + '%' : '暂无' }}</div>
-          </div>
-          <div class="legend">
-            <div><span class="dot good"></span>好评 {{ trends.satisfaction.good }}</div>
-            <div><span class="dot bad"></span>差评 {{ trends.satisfaction.bad }}</div>
-          </div>
-        </div>
+        <!-- 空数据：环图 title 显示"暂无"，不画 0% 假数据 -->
+        <div ref="donutEl" class="chart-box donut-box"></div>
       </section>
     </div>
 
@@ -202,18 +250,9 @@ onUnmounted(() => {
 .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px; }
 .panel h3 { margin: 0 0 16px; font-size: 15px; font-weight: 500; }
 .panel-empty { color: #9ca3af; font-size: 13px; padding: 40px 0; text-align: center; }
-.bars { display: flex; align-items: flex-end; gap: 12px; height: 200px; }
-.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
-.bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.bar-fill { width: 60%; min-height: 2px; background: #1f3a5f; border-radius: 4px 4px 0 0; }
-.bar-num { font-size: 12px; margin-top: 4px; }
-.bar-date { font-size: 11px; color: #9ca3af; margin-top: 2px; }
-.donut-wrap { display: flex; align-items: center; gap: 20px; }
-.donut { width: 130px; height: 130px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-.donut-inner { width: 88px; height: 88px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 500; }
-.legend div { margin: 8px 0; font-size: 13px; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-.dot.good { background: #2e7d32; }
-.dot.bad { background: #c62828; }
+.chart-wrap { position: relative; height: 220px; }
+.chart-box { width: 100%; height: 100%; }
+.donut-box { height: 240px; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #fff; }
 @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } .panels { grid-template-columns: 1fr; } }
 </style>
