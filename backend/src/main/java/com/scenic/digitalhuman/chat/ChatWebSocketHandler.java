@@ -8,6 +8,8 @@ import com.scenic.digitalhuman.service.OperationLogRecorder;
 import com.scenic.digitalhuman.service.QaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import java.util.Set;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MultiValueMap;
@@ -136,6 +138,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        // 追加C 语音全链 G4：interactionType 可选透传（VOICE/TEXT/IMAGE），与 QaController 同一套枚举校验；
+        // 缺省/非法值一律按 TEXT 兜底——旧客户端（不带该字段）行为完全不变
+        String interactionType = node.path("interactionType").asText("");
+        interactionType = interactionType.isBlank() ? "TEXT" : interactionType.trim().toUpperCase();
+        if (!Set.of("VOICE", "TEXT", "IMAGE").contains(interactionType)) {
+            interactionType = "TEXT";
+        }
+
         // 幂等第一层（PPT P10）：clientId 占坑，客户端重发同一条直接忽略
         Boolean first = redis.opsForValue().setIfAbsent(CLIENTID_PREFIX + clientId, "1", CLIENTID_TTL);
         if (!Boolean.TRUE.equals(first)) {
@@ -165,7 +175,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
         try {
             // 复用答案生成 + Kafka 落库链路；answer 帧由 consumer 落库后推送
-            qaService.answerViaChat(sessionId, userId, text, clientId, seq);
+            qaService.answerViaChat(sessionId, userId, text, clientId, seq, interactionType);
         } catch (Exception e) {
             // 入队失败：释放幂等键，客户端稍后重发同一条 clientId 才能再走一遍（否则消息永久丢失）
             redis.delete(CLIENTID_PREFIX + clientId);
