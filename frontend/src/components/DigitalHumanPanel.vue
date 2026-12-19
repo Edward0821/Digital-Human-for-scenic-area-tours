@@ -10,7 +10,8 @@
  *
  * 素材来源：立绘为 AI 生成（本组自行生成，无第三方版权风险），文件 assets/digital-human-2d.png
  */
-import { onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { http } from '../api/http'
 import avatarImg from '../assets/digital-human-2d.png'
 
 // ============ 说话状态（供 CSS 两帧动画与状态标签使用） ============
@@ -23,6 +24,49 @@ const voiceOn = ref(true)
 // 视频就绪后：把 Wav2Lip 产物 URL 赋给 videoSrc 并把 videoVisible 置 true 即可，结构零返工
 const videoSrc = ref('')
 const videoVisible = ref(false)
+
+// ============ 字典驱动的形象/声音风格选择（卡 A-3：公共功能字典化，不硬编码） ============
+// 下拉数据全部来自 DICT-1（GET /dicts/{dictType}）：管理端改 sys_dict → 刷新/重进本页即生效。
+// 不在本地缓存字典数据——字典量小、直查成本低，缓存反而引入"改了不生效"的一致性问题。
+const appearanceList = ref([]) // DH_APPEARANCE：[{code,name,sort}]
+const voiceList = ref([]) // VOICE_STYLE：[{code,name,sort}]
+const appearanceCode = ref('')
+const voiceCode = ref('')
+
+onMounted(async () => {
+  // 两个字典并行拉取；失败静默（下拉留空置灰，不影响聊天主流程——与全局"失败静默"口径一致）
+  const [ap, vc] = await Promise.allSettled([
+    http.get('/dicts/DH_APPEARANCE'),
+    http.get('/dicts/VOICE_STYLE'),
+  ])
+  if (ap.status === 'fulfilled') {
+    // http 拦截器返回完整 axios response：response.data = Result 信封，信封.data 才是业务数据
+    appearanceList.value = ap.value?.data?.data?.list || []
+    appearanceCode.value = appearanceList.value[0]?.code || ''
+  }
+  if (vc.status === 'fulfilled') {
+    voiceList.value = vc.value?.data?.data?.list || []
+    voiceCode.value = voiceList.value[0]?.code || ''
+  }
+})
+
+/** 当前形象项（用于展示名与动效风格切换） */
+const currentAppearance = computed(
+  () => appearanceList.value.find((d) => d.code === appearanceCode.value) || null,
+)
+
+/**
+ * 声音风格 → 播报参数映射（真实行为，不是摆设）：
+ * 字典 code 是音色名（zh-CN-XiaoxiaoNeural 等），浏览器 speechSynthesis 只有系统声优，
+ * 所以把"风格"映射到 pitch/rate 参数上模拟音色差异：温柔→高音调慢语速，沉稳→低音调慢语速。
+ * 未匹配到的 code 走默认参数（新增字典项无需改前端，降级合理）。
+ */
+function voiceParams(code) {
+  if (/Xiaoxiao/i.test(code)) return { pitch: 1.25, rate: 1.0 } // 温柔女声
+  if (/Yunxi/i.test(code)) return { pitch: 0.95, rate: 1.1 } // 亲和男声
+  if (/Yunyang/i.test(code)) return { pitch: 0.85, rate: 0.95 } // 磁性男声
+  return { pitch: 1.0, rate: 1.1 } // 默认
+}
 
 /** 从可用语音里挑一个中文声优（不同浏览器命名不同，挑不到就用默认） */
 function pickZhVoice() {
@@ -43,8 +87,10 @@ function speak(text) {
   synth.cancel()
   const u = new SpeechSynthesisUtterance(String(text))
   u.lang = 'zh-CN'
-  u.rate = 1.1
-  u.pitch = 1.0
+  // 声音风格来自字典（卡 A-3）：选中风格 → pitch/rate 参数，播报音色真实变化
+  const params = voiceParams(voiceCode.value)
+  u.rate = params.rate
+  u.pitch = params.pitch
   const v = pickZhVoice()
   if (v) u.voice = v
   u.onstart = () => (speaking.value = true)
@@ -87,8 +133,43 @@ defineExpose({ speak })
     </div>
 
     <div class="dh-foot">
-      <span class="dh-name">小导 · 乐山景区</span>
+      <span class="dh-name">
+        {{ currentAppearance ? `小导 · ${currentAppearance.name}` : '小导 · 乐山景区' }}
+      </span>
       <el-switch v-model="voiceOn" size="small" active-text="语音" @change="toggleVoice" />
+    </div>
+
+    <!-- 字典驱动的形象/声音风格（卡 A-3）：数据来自 DICT-1，管理端改 sys_dict 即时生效 -->
+    <div class="dh-settings">
+      <label class="dh-setting">
+        <span>形象</span>
+        <el-select
+          v-model="appearanceCode"
+          size="small"
+          :disabled="!appearanceList.length"
+          placeholder="字典加载中"
+          style="width: 130px"
+        >
+          <el-option
+            v-for="d in appearanceList"
+            :key="d.code"
+            :label="d.name"
+            :value="d.code"
+          />
+        </el-select>
+      </label>
+      <label class="dh-setting">
+        <span>声音风格</span>
+        <el-select
+          v-model="voiceCode"
+          size="small"
+          :disabled="!voiceList.length"
+          placeholder="字典加载中"
+          style="width: 130px"
+        >
+          <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />
+        </el-select>
+      </label>
     </div>
 
     <!-- 视频模式挂载位（DH-6 暂定项）：AI 口型视频决议通过后填 videoSrc 即启用，结构不返工 -->
@@ -132,6 +213,16 @@ defineExpose({ speak })
   margin-top: 8px; font-size: 13px; color: #8a94a6;
 }
 .dh-name { font-weight: 600; color: #4a5568; }
+
+/* 字典驱动的形象/声音风格设置区（卡 A-3） */
+.dh-settings {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e4e8f0;
+}
+.dh-setting {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: #8a94a6;
+}
 
 /* 视频模式占位：启用后替代 2D 形象区域上方的展示（本期不可见） */
 .dh-video { width: 100%; border-radius: 12px; margin-top: 8px; }
