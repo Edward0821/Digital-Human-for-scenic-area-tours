@@ -1,0 +1,50 @@
+{
+  "POST /api/v1/qa" : {
+    "transaction" : "POST /api/v1/qa",
+    "sampleCount" : 4054,
+    "errorCount" : 0,
+    "errorPct" : 0.0,
+    "meanResTime" : 4.820917612234831,
+    "medianResTime" : 5.0,
+    "minResTime" : 2.0,
+    "maxResTime" : 17.0,
+    "pct1ResTime" : 6.0,
+    "pct2ResTime" : 7.0,
+    "pct3ResTime" : 8.0,
+    "throughput" : 12.721225053345048,
+    "receivedKBytesPerSec" : 6.360612526672524,
+    "sentKBytesPerSec" : 3.226082247473955
+  },
+  "GET /api/v1/scenic-spots" : {
+    "transaction" : "GET /api/v1/scenic-spots",
+    "sampleCount" : 771628,
+    "errorCount" : 0,
+    "errorPct" : 0.0,
+    "meanResTime" : 6.357695677191417,
+    "medianResTime" : 8.0,
+    "minResTime" : 1.0,
+    "maxResTime" : 237.0,
+    "pct1ResTime" : 15.0,
+    "pct2ResTime" : 20.0,
+    "pct3ResTime" : 41.9900000000016,
+    "throughput" : 2411.90278971634,
+    "receivedKBytesPerSec" : 2766.8849205380166,
+    "sentKBytesPerSec" : 325.0415868953661
+  },
+  "Total" : {
+    "transaction" : "Total",
+    "sampleCount" : 775682,
+    "errorCount" : 0,
+    "errorPct" : 0.0,
+    "meanResTime" : 6.349663908663524,
+    "medianResTime" : 8.0,
+    "minResTime" : 1.0,
+    "maxResTime" : 237.0,
+    "pct1ResTime" : 15.0,
+    "pct2ResTime" : 19.0,
+    "pct3ResTime" : 40.0,
+    "throughput" : 2015.9575435778684,
+    "receivedKBytesPerSec" : 2305.845966050261,
+    "sentKBytesPerSec" : 272.9338166808959
+  }
+}
