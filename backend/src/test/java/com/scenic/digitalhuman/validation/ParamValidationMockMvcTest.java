@@ -14,6 +14,7 @@ import com.scenic.digitalhuman.service.DictService;
 import com.scenic.digitalhuman.service.PermissionService;
 import com.scenic.digitalhuman.service.QaHotQuestionService;
 import com.scenic.digitalhuman.service.QaService;
+import com.scenic.digitalhuman.service.RecognizeService;
 import com.scenic.digitalhuman.service.RecommendService;
 import com.scenic.digitalhuman.service.SearchService;
 import com.scenic.digitalhuman.service.SpotService;
@@ -60,6 +61,7 @@ class ParamValidationMockMvcTest {
     @Mock private PermissionService permissionService;
     @Mock private QaService qaService;
     @Mock private QaHotQuestionService hotQuestionService;
+    @Mock private RecognizeService recognizeService;
     @Mock private AuthService authService;
     @Mock private CaptchaService captchaService;
 
@@ -73,7 +75,7 @@ class ParamValidationMockMvcTest {
                         new DictController(dictService),
                         new SearchController(searchService),
                         new PermController(permissionService),
-                        new QaController(qaService, hotQuestionService),
+                        new QaController(qaService, hotQuestionService, recognizeService),
                         new AuthController(authService, captchaService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
