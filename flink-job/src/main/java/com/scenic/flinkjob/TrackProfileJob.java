@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  *   → Redis Hash `scenic:profile:{sessionId}`（field=itemId, value=累计权重，TTL 默认 3 天）
  *
  * 兴趣权重口径（与接口契约 TRK-1/REC-1 对应）：
- *   EXPOSE=1 / CLICK=3 / STAY=停留分钟×2（上限 10）/ LIKE=5 / FAVORITE=8。
+ *   EXPOSE=1 / CLICK=3 / STAY=停留分钟×2（上限 10）/ LIKE=5 / FAVORITE=8 / UNLIKE=-3（负向）。
  * 第三步"在线打分"课设不做（老师原话：前两步必须做）——本作业即"第二步"。
  *
  * 跑法一（本地调试，默认直连宿主机 localhost:9092/6379）：
@@ -111,7 +111,8 @@ public class TrackProfileJob {
     public static class EventParser implements org.apache.flink.api.common.functions.FlatMapFunction<String, ProfileEntry> {
         private static final ObjectMapper MAPPER = new ObjectMapper();
         private static final Map<String, Double> WEIGHTS = Map.of(
-                "EXPOSE", 1.0, "CLICK", 3.0, "LIKE", 5.0, "FAVORITE", 8.0);
+                "EXPOSE", 1.0, "CLICK", 3.0, "LIKE", 5.0, "FAVORITE", 8.0,
+                "UNLIKE", -3.0); // 取消点赞=负向信号：抵消一次 LIKE 的多半，压低该景点排名（契约 v1.7 UNLIKE）
 
         @Override
         public void flatMap(String line, Collector<ProfileEntry> out) {
@@ -132,7 +133,7 @@ public class TrackProfileJob {
                 } else {
                     e.weight = WEIGHTS.getOrDefault(type, 0.0);
                 }
-                if (e.weight > 0) out.collect(e);
+                if (e.weight != 0) out.collect(e); // != 0：负权重（UNLIKE）也要进画像，0 才是"非兴趣事件"
             } catch (Exception ex) {
                 LOG.warn("丢弃无法解析的埋点消息: {}", line);
             }
