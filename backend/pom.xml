@@ -114,6 +114,15 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- 卡 A-4：yml 敏感配置加密（jasypt）——application-local.yml 的 DB 密码用 ENC() 存储，
+             启动时解密；盐钥走环境变量 JASYPT_ENCRYPTOR_PASSWORD，不入库。
+             注：jasypt-spring-boot 3.0.5 的自动装配走 spring.factories，Spring Boot 3 不再读取，
+             需在主类手动挂 @EnableEncryptableProperties 激活。 -->
+        <dependency>
+            <groupId>com.github.ulisesbocchio</groupId>
+            <artifactId>jasypt-spring-boot-starter</artifactId>
+            <version>3.0.5</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
