@@ -18,7 +18,7 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { http } from '../api/http'
 import { getToken } from '../api/auth'
-import { trackAsk } from '../utils/track'
+import { trackAsk, trackClick } from '../utils/track'
 import DigitalHumanPanel from '../components/DigitalHumanPanel.vue' // DH-6 数字人展示位（2D 形象 + speechSynthesis 播报）
 
 const route = useRoute()
@@ -197,6 +197,67 @@ onMounted(() => {
   if (typeof q === 'string' && q.trim()) draft.value = q.trim()
 })
 
+// ============ 识景（追加任务 D）：上传/拍摄照片 → 多模态识别 → 一键挂 QA ============
+const recoLoading = ref(false)
+const fileInput = ref(null)
+
+function pickImage() {
+  fileInput.value?.click()
+}
+
+async function onImagePicked(e) {
+  const file = e.target.files?.[0]
+  e.target.value = '' // 允许重复选同一张
+  if (!file) return
+  // 客户端预校验（与服务端同口径；服务端仍会再校验——前端不可信）
+  if (!/\.(jpe?g|png|webp)$/i.test(file.name)) {
+    messages.value.push({ role: 'reco', recognized: false, reason: '仅支持 jpg/jpeg/png/webp 图片' })
+    scrollBottom()
+    return
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    messages.value.push({ role: 'reco', recognized: false, reason: '图片不能超过 10MB' })
+    scrollBottom()
+    return
+  }
+  recoLoading.value = true
+  messages.value.push({ role: 'reco', recognized: null, reason: '识别中…' })
+  scrollBottom()
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    const { data: res } = await http.post('/qa/recognize', fd)
+    const d = res.data || {}
+    // 命中景点：上报识景点击进画像闭环（item_id = spot_id，与 SPOT 同源）
+    if (d.recognized && d.spot?.spot_id) trackClick(`spot:${d.spot.spot_id}`)
+    messages.value.splice(messages.value.findIndex((m) => m.role === 'reco' && m.recognized === null), 1)
+    messages.value.push({
+      role: 'reco',
+      recognized: !!d.recognized,
+      spotName: d.spot_name || '',
+      confidence: d.confidence ?? 0,
+      reason: d.reason || '',
+      spot: d.spot || null,
+    })
+  } catch (err) {
+    // 移除"识别中"占位，错误如实显示（主聊天链路不受影响）
+    const idx = messages.value.findIndex((m) => m.role === 'reco' && m.recognized === null)
+    if (idx >= 0) messages.value.splice(idx, 1)
+    messages.value.push({ role: 'reco', recognized: false, reason: err.response?.data?.message || err.message })
+  } finally {
+    recoLoading.value = false
+    scrollBottom()
+  }
+}
+
+/** 识别卡片上的"问问数字人"：拼 prompt 进现有 WS 聊天链路（send 内部自带 ask 埋点） */
+function askSpot(m) {
+  const q = m.spot
+    ? `我想了解景点「${m.spot.name}」：${m.spot.intro || '它的历史和文化特色'}`
+    : `关于「${m.spotName}」你知道多少？`
+  send(q)
+}
+
 // ============ HTML 转义（PPT P16 防 XSS：AI 生成代码最常见漏洞） ============
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 function esc(s) {
@@ -225,22 +286,44 @@ onUnmounted(() => {
     <div class="chat-layout">
       <div class="chat-main">
         <div class="chat-box">
-          <div v-for="(m, i) in messages" :key="i" :class="['line', m.role]">
-            <div :class="['bubble', m.role]">
-              <!-- 渲染前显式 HTML 转义（PPT P16 防 XSS） -->
-              <span v-html="esc(m.text)"></span>
-              <em v-if="m.latencyMs != null" class="latency">{{ m.latencyMs }}ms</em>
+          <template v-for="(m, i) in messages" :key="i">
+            <!-- 识景结果卡片（追加任务 D）：命中给详情、未命中如实告知 -->
+            <div v-if="m.role === 'reco'" class="reco-card" :class="{ ok: m.recognized, bad: m.recognized === false }">
+              <template v-if="m.recognized === null">🔍 {{ m.reason }}</template>
+              <template v-else-if="m.recognized">
+                <div class="reco-title">📷 识别成功：{{ m.spotName }}（置信度 {{ Math.round(m.confidence * 100) }}%）</div>
+                <div class="reco-reason">{{ m.reason }}</div>
+                <div class="reco-intro" v-if="m.spot?.intro">{{ m.spot.intro }}</div>
+                <button class="reco-ask" @click="askSpot(m)">💬 问问数字人</button>
+              </template>
+              <template v-else>
+                <div class="reco-title bad">❓ {{ m.spotName ? `识别到「${m.spotName}」但不在景点库` : '未能识别' }}</div>
+                <div class="reco-reason">{{ m.reason }}</div>
+              </template>
             </div>
-            <span v-if="m.role === 'user'" class="status">
-              <template v-if="m.status === 'sending'">发送中…</template>
-              <template v-else-if="m.status === 'sent'">✓</template>
-              <template v-else>✗ 未送达</template>
-            </span>
-          </div>
-          <div v-if="!messages.length" class="hint empty">问点什么吧，比如"门票多少钱""缆车几点停运"</div>
+            <!-- 普通 WS 问答气泡 -->
+            <div v-else :class="['line', m.role]">
+              <div :class="['bubble', m.role]">
+                <!-- 渲染前显式 HTML 转义（PPT P16 防 XSS） -->
+                <span v-html="esc(m.text)"></span>
+                <em v-if="m.latencyMs != null" class="latency">{{ m.latencyMs }}ms</em>
+              </div>
+              <span v-if="m.role === 'user'" class="status">
+                <template v-if="m.status === 'sending'">发送中…</template>
+                <template v-else-if="m.status === 'sent'">✓</template>
+                <template v-else>✗ 未送达</template>
+              </span>
+            </div>
+          </template>
+          <div v-if="!messages.length" class="hint empty">问点什么吧，比如"门票多少钱""缆车几点停运"；也可以📷拍张照片识景</div>
         </div>
 
         <div class="input-row">
+          <!-- 识景入口：隐藏 file input，📷 触发（accept 拍照/相册） -->
+          <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="onImagePicked" />
+          <button class="cam" :disabled="recoLoading" :title="recoLoading ? '识别中…' : '拍照/上传识景'" @click="pickImage">
+            {{ recoLoading ? '⏳' : '📷' }}
+          </button>
           <input
             v-model="draft"
             maxlength="500"
@@ -291,5 +374,21 @@ onUnmounted(() => {
   border-radius: 6px; cursor: pointer; font-size: 14px;
 }
 .input-row button:disabled { opacity: .45; cursor: not-allowed; }
+/* 识景：相机按钮 + 结果卡片（追加任务 D） */
+.input-row button.cam { padding: 10px 14px; background: #f0f4fb; color: #2f6fed; border: 1px solid #bcd4f5; }
+.reco-card {
+  max-width: 78%; margin: 10px auto; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.6;
+  background: #fff; border: 1px solid #e3e8f0; box-shadow: 0 1px 4px rgba(42, 111, 219, .08);
+}
+.reco-card.ok { border-color: #bcd4f5; background: #f2f7ff; }
+.reco-card.bad { border-color: #f2b3ad; background: #fdf3f2; }
+.reco-title { font-weight: 600; margin-bottom: 4px; }
+.reco-title.bad { color: #d93026; }
+.reco-reason { color: #556; margin-bottom: 4px; }
+.reco-intro { color: #667; margin-bottom: 8px; white-space: pre-wrap; }
+.reco-ask {
+  padding: 6px 14px; border: none; background: #2f6fed; color: #fff;
+  border-radius: 6px; cursor: pointer; font-size: 13px;
+}
 code { background: #f0f4fb; padding: 1px 5px; border-radius: 4px; }
 </style>

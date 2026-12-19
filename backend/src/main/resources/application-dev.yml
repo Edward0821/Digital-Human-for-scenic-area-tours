@@ -61,6 +61,13 @@ app:
       temperature: 0.3     # 事实型问答低温防编造
       max-tokens: 512
       timeout-seconds: 30
+  recognize:
+    # 追加 D 识景：硅基流动多模态（Qwen2.5-VL，OpenAI 兼容 /chat/completions 传 image_url）
+    # api-key 不配时识景接口返回明确错误（"识景服务未配置"），不挡启动；key 在硅基流动申请，放 application-local.yml 不入库
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${RECOGNIZE_API_KEY:}
+    model: Qwen/Qwen2.5-VL-32B-Instruct
+    timeout-seconds: 30
 
 # Sa-Token（第九周鉴权框架）：token 走 Authorization: Bearer 头，会话存 Redis
 # 登出=服务端销毁会话（slide12）；timeout 2h 对应"令牌短时效"
