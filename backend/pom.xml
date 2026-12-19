@@ -21,6 +21,9 @@
         <java.version>21</java.version>
         <mybatis-plus.version>3.5.12</mybatis-plus.version>
         <sa-token.version>1.39.0</sa-token.version>
+        <!-- Mockito 5.18+ 才支持 Java 25 运行时（Diffblue Cover 用 IDE 自带 JBR 25 生成测试，
+             5.17.0 的 inline Byte Buddy mock maker 初始化失败 E104）；5.20 在 Diffblue 兼容矩阵内 -->
+        <mockito.version>5.20.0</mockito.version>
     </properties>
 
     <dependencies>
@@ -132,6 +135,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
+        </dependency>
+        <!-- Diffblue Cover AI 生成单测（卡 F）：生成的用例引用其注解；provided 不入运行时 -->
+        <dependency>
+            <groupId>com.diffblue.cover</groupId>
+            <artifactId>cover-annotations</artifactId>
+            <version>1.9.0</version>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 
