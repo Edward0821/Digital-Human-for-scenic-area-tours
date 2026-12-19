@@ -56,6 +56,38 @@ const currentAppearance = computed(
 )
 
 /**
+ * 形象 → 可见视觉反馈（切换形象立绘滤镜/光环色跟着变，不是只改名字）：
+ * 经典形象 = 原图无滤镜；其余 code 由哈希派生色相——管理端新增字典项即刻拥有
+ * 独立配色，前端零改动（与声音映射同一条"字典化不硬编码"口径）。
+ */
+function codeHue(code) {
+  let h = 0
+  for (const c of String(code || '')) h = (h * 31 + c.charCodeAt(0)) % 360
+  return h
+}
+const appearanceVisual = computed(() => {
+  const code = appearanceCode.value
+  if (!code || /CLASSIC/i.test(code)) {
+    return { filter: 'none', accent: '#2f6fed' } // 经典形象：原图 + 标准主色
+  }
+  const hue = codeHue(code)
+  return {
+    filter: `saturate(1.4) hue-rotate(${hue}deg) brightness(1.06)`,
+    accent: `hsl(${hue}, 70%, 52%)`,
+  }
+})
+
+/** 光环两档透明度（keyframes 里引用 CSS 变量实现换色） */
+const haloVars = computed(() => {
+  const a = appearanceVisual.value.accent
+  return {
+    '--halo-soft': a + '2e', // ≈18% 透明
+    '--halo-strong': a + '6b', // ≈42% 透明
+    '--halo-solid': a,
+  }
+})
+
+/**
  * 声音风格 → 播报参数映射（真实行为，不是摆设）：
  * 字典 code 是音色名（zh-CN-XiaoxiaoNeural 等），浏览器 speechSynthesis 只有系统声优，
  * 所以把"风格"映射到 pitch/rate 参数上模拟音色差异：温柔→高音调慢语速，沉稳→低音调慢语速。
@@ -75,13 +107,13 @@ function pickZhVoice() {
 }
 
 /**
- * 播报一段文本（问答 AI 回复时由 ChatView 调用）。
+ * 播报一段文本（问答 AI 回复时由 ChatView 调用；试听按钮 force=true 绕过开关）。
  * - 播报前 cancel 掉上一条（连问时旧播报立刻让位，不积压）
  * - speaking 状态绑定 utterance 生命周期：onstart 置 true，onend/onerror 复位
  * - 浏览器不支持 / 用户关闭开关 → 静默跳过，绝不影响聊天主流程（与全局"失败静默"口径一致）
  */
-function speak(text) {
-  if (!voiceOn.value || !text) return
+function speak(text, force = false) {
+  if ((!voiceOn.value && !force) || !text) return
   const synth = window.speechSynthesis
   if (!synth) return // 老浏览器不支持：2D 形象照常展示，只是不发声
   synth.cancel()
@@ -97,6 +129,12 @@ function speak(text) {
   u.onend = () => (speaking.value = false)
   u.onerror = () => (speaking.value = false)
   synth.speak(u)
+}
+
+/** 试听当前声音风格：固定短句立刻出声，切换风格后点一下即可对比音色差异（绕过语音开关） */
+function previewVoice() {
+  if (!voiceCode.value) return
+  speak('您好，我是景区数字人小导，很高兴为您讲解乐山大佛。', true)
 }
 
 /** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
@@ -126,9 +164,10 @@ defineExpose({ speak })
       </div>
     </template>
 
-    <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU） -->
-    <div class="dh-stage" :class="{ talking: speaking }">
-      <img class="dh-avatar" :src="avatarImg" alt="数字人导览员 2D 形象" />
+    <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU）；
+         形象字典切换 → 立绘滤镜与光环配色实时变化（可见反馈） -->
+    <div class="dh-stage" :class="{ talking: speaking }" :style="haloVars">
+      <img class="dh-avatar" :src="avatarImg" :style="{ filter: appearanceVisual.filter }" alt="数字人导览员 2D 形象" />
       <span class="dh-halo" aria-hidden="true"></span>
     </div>
 
@@ -160,15 +199,18 @@ defineExpose({ speak })
       </label>
       <label class="dh-setting">
         <span>声音风格</span>
-        <el-select
-          v-model="voiceCode"
-          size="small"
-          :disabled="!voiceList.length"
-          placeholder="字典加载中"
-          style="width: 130px"
-        >
-          <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />
-        </el-select>
+        <span class="voice-ctl">
+          <el-select
+            v-model="voiceCode"
+            size="small"
+            :disabled="!voiceList.length"
+            placeholder="字典加载中"
+            style="width: 118px"
+          >
+            <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />
+          </el-select>
+          <button class="preview-btn" type="button" title="播一句固定短句，对比当前音色" @click="previewVoice">试听</button>
+        </span>
       </label>
     </div>
 
@@ -189,10 +231,10 @@ defineExpose({ speak })
   width: 168px; height: auto; border-radius: 12px;
   transition: transform .3s ease;
 }
-/* 说话中：呼吸灯光环 + 形象轻微上下起伏（两帧感用 steps 节奏） */
+/* 说话中：呼吸灯光环（颜色随形象字典 accent 变化）+ 形象轻微上下起伏 */
 .dh-halo {
   position: absolute; inset: 6px 12px; border-radius: 14px;
-  box-shadow: 0 0 0 0 rgba(47, 111, 237, 0);
+  box-shadow: 0 0 0 0 var(--halo-soft, rgba(47, 111, 237, 0));
   pointer-events: none;
 }
 .dh-stage.talking .dh-avatar { animation: dh-bob 0.9s steps(2, jump-none) infinite; }
@@ -204,8 +246,8 @@ defineExpose({ speak })
   100% { transform: translateY(0); }
 }
 @keyframes dh-glow {
-  0%, 100% { box-shadow: 0 0 6px 2px rgba(47, 111, 237, 0.18); }
-  50% { box-shadow: 0 0 16px 6px rgba(47, 111, 237, 0.42); }
+  0%, 100% { box-shadow: 0 0 6px 2px var(--halo-soft, rgba(47, 111, 237, 0.18)); }
+  50% { box-shadow: 0 0 16px 6px var(--halo-strong, rgba(47, 111, 237, 0.42)); }
 }
 
 .dh-foot {
@@ -223,6 +265,13 @@ defineExpose({ speak })
   display: flex; align-items: center; justify-content: space-between;
   font-size: 12px; color: #8a94a6;
 }
+.voice-ctl { display: flex; align-items: center; gap: 6px; }
+.preview-btn {
+  padding: 3px 8px; border: 1px solid #bcd4f5; background: #f0f4fb; color: #2f6fed;
+  border-radius: 6px; cursor: pointer; font-size: 12px; white-space: nowrap;
+}
+.preview-btn:hover { background: #e2ecfd; }
+.preview-btn:active { transform: scale(0.95); }
 
 /* 视频模式占位：启用后替代 2D 形象区域上方的展示（本期不可见） */
 .dh-video { width: 100%; border-radius: 12px; margin-top: 8px; }
