@@ -29,7 +29,7 @@ import java.util.Set;
  * 识景服务（第十五周追加任务 D）：拍照/上传景点照片 → 多模态大模型识别 → 与景点库对账。
  *
  * 链路：multipart 图片（类型/大小校验复用 FILE 口径）→ 硅基流动多模态模型
- * （Qwen2.5-VL，OpenAI 兼容 /chat/completions 传 image_url——与 DeepSeekClient 同款调用模式）→
+ * （Qwen3-VL，OpenAI 兼容 /chat/completions 传 image_url——与 DeepSeekClient 同款调用模式）→
  * 强制 JSON 出参 {spot_name, confidence, reason} → **与 scenic_spot 表对账**：
  * 命中库内景点返回 spot_id 与详情，未命中如实"未能识别"——防编造口径与 RAG 一致。
  *
@@ -54,7 +54,7 @@ public class RecognizeService {
     private String baseUrl;
     @Value("${app.recognize.api-key:}")
     private String apiKey;
-    @Value("${app.recognize.model:Qwen/Qwen2.5-VL-32B-Instruct}")
+    @Value("${app.recognize.model:Qwen/Qwen3-VL-32B-Instruct}")
     private String model;
     @Value("${app.recognize.timeout-seconds:30}")
     private int timeoutSeconds;
