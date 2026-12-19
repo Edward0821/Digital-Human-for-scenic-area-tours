@@ -6,8 +6,10 @@ import com.scenic.digitalhuman.common.ErrorCode;
 import com.scenic.digitalhuman.common.Result;
 import com.scenic.digitalhuman.service.QaHotQuestionService;
 import com.scenic.digitalhuman.service.QaService;
+import com.scenic.digitalhuman.service.RecognizeService;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +42,13 @@ public class QaController {
 
     private final QaService qaService;
     private final QaHotQuestionService hotQuestionService;
+    private final RecognizeService recognizeService;
+
+    /** 追加 D 识景：POST /qa/recognize（游客公开）——multipart 图片 → 多模态识别 → 与景点库对账 */
+    @PostMapping(value = "/recognize", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<Map<String, Object>> recognize(@RequestParam("file") MultipartFile file) {
+        return Result.success(recognizeService.recognize(file));
+    }
 
     /** 游客提问（QA-1）：同步返回答案，问答记录异步落库 */
     @com.scenic.digitalhuman.aop.OperationLog(action = "qa:ask", targetType = "qa", targetId = "#p0.sessionId()")
