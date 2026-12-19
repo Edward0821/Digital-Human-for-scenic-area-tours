@@ -40,11 +40,12 @@ onMounted(async () => {
     http.get('/dicts/VOICE_STYLE'),
   ])
   if (ap.status === 'fulfilled') {
-    appearanceList.value = ap.value?.data?.list || []
+    // http 拦截器返回完整 axios response：response.data = Result 信封，信封.data 才是业务数据
+    appearanceList.value = ap.value?.data?.data?.list || []
     appearanceCode.value = appearanceList.value[0]?.code || ''
   }
   if (vc.status === 'fulfilled') {
-    voiceList.value = vc.value?.data?.list || []
+    voiceList.value = vc.value?.data?.data?.list || []
     voiceCode.value = voiceList.value[0]?.code || ''
   }
 })
