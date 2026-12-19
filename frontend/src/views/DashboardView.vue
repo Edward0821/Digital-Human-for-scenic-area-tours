@@ -92,6 +92,8 @@ onUnmounted(() => {
         <span class="dash-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 每 60 秒自动刷新</span>
         <span class="countdown" :class="{ busy: loading }">{{ loading ? '刷新中…' : `距下次刷新 ${countdown}s` }}</span>
         <button class="btn-refresh" :disabled="loading" @click="load">立即刷新</button>
+        <!-- 追加B：满意度报告页入口（评价→定位→改进的管理视角） -->
+        <router-link class="btn-refresh" to="/report">满意度报告 →</router-link>
       </div>
     </div>
 

@@ -1,10 +1,14 @@
 package com.scenic.digitalhuman.common;
 
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -19,6 +23,39 @@ public class GlobalExceptionHandler {
     public Result<Void> handleValidException(MethodArgumentNotValidException e) {
         FieldError fieldError = e.getBindingResult().getFieldError();
         String message = fieldError != null ? fieldError.getDefaultMessage() : "参数校验失败";
+        return Result.fail(ErrorCode.BAD_PARAM, message);
+    }
+
+    // ---- 卡 A-2：参数类异常精确化，禁止漏网到 50000 ----
+
+    /** 路径/查询参数类型不匹配（如 /roles/abc 传给 Long roleId）→ 10001，message 带字段名与期望类型 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Result<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        String field = e.getName();
+        String expected = e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "目标类型";
+        return Result.fail(ErrorCode.BAD_PARAM, "参数 [" + field + "] 类型错误，期望 " + expected);
+    }
+
+    /** 必填查询参数缺失（?q= 没带）→ 10001，message 带字段名 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public Result<Void> handleMissingParam(MissingServletRequestParameterException e) {
+        return Result.fail(ErrorCode.BAD_PARAM, "缺少必填参数 [" + e.getParameterName() + "]");
+    }
+
+    /** 请求体 JSON 格式错误（缺引号/类型不符/非 JSON）→ 10001，前端可直接提示"提交内容格式有误" */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result<Void> handleUnreadable(HttpMessageNotReadableException e) {
+        log.warn("请求体解析失败: {}", e.getMessage());
+        return Result.fail(ErrorCode.BAD_PARAM, "请求体 JSON 格式错误");
+    }
+
+    /** @Validated 方法级参数注解（如 @RequestParam 上的 @Size/@Pattern）触发 → 10001，透出注解 message */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public Result<Void> handleConstraintViolation(ConstraintViolationException e) {
+        String message = e.getConstraintViolations().stream()
+                .map(v -> v.getMessage())
+                .findFirst()
+                .orElse("参数校验失败");
         return Result.fail(ErrorCode.BAD_PARAM, message);
     }
 

@@ -172,7 +172,7 @@ async function scrollBottom() {
 const draft = ref('')
 const sending = ref(false)
 
-function send(text) {
+function send(text, viaVoice = false) {
   const t = (text ?? draft.value).trim()
   if (!t || sending.value) return
   if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -185,11 +185,71 @@ function send(text) {
   const clientId = `${sessionId}:${++clientNo}`
   localStorage.setItem(CLIENTNO_KEY, String(clientNo))
   messages.value.push({ role: 'user', text: t, status: 'sending', clientId })
-  ws.send(JSON.stringify({ type: 'chat', clientId, text: t }))
+  // 追加C 语音全链 G4：语音提问的 chat 帧带 interactionType=VOICE，
+  // 服务端透传落 qa_record（QA-1 同款枚举，落库即审计）；文字提问不带该字段（=TEXT 默认）
+  const frame = { type: 'chat', clientId, text: t, ...(viaVoice ? { interactionType: 'VOICE' } : {}) }
+  ws.send(JSON.stringify(frame))
   draft.value = ''
   scrollBottom()
   setTimeout(() => (sending.value = false), 300) // 简易节流防连点
 }
+
+// ============ 语音输入（追加C 语音全链 G4） ============
+// 口径（任务文档追加C）：浏览器原生 Web Speech API（SpeechRecognition），零 GPU 零第三方依赖；
+// 不支持的浏览器直接隐藏按钮——文字问答功能零影响（降级预案，与 DH-6 同一套口径）。
+// 识别流程：点麦克风开始 → 实时中间结果进输入框 → 说完（最终结果）→ 自动走现有发送链路；
+// 回答到达后由 DH-6 面板 speak() 播报（ChatView.applyAnswer 已接，无需改动）。
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+const voiceSupported = !!SR // Chrome/Edge 支持；Firefox/Safari 老版本为 false → 按钮隐藏
+const voiceState = ref('idle') // idle | listening | error
+const voiceHint = ref('') // 识别异常的友好提示（权限拒绝/没听清等），正常时为空
+let recognition = null
+let voiceFinalSent = false
+
+function toggleVoiceInput() {
+  if (voiceState.value === 'listening') {
+    recognition && recognition.stop() // 再点一次手动结束
+    return
+  }
+  recognition = new SR()
+  recognition.lang = 'zh-CN' // 中文景区问答
+  recognition.interimResults = true // 中间结果实时进输入框（用户能看到"正在说的话"）
+  recognition.maxAlternatives = 1
+  voiceFinalSent = false
+  voiceState.value = 'listening'
+  draft.value = ''
+
+  recognition.onresult = (ev) => {
+    let text = ''
+    for (let i = ev.resultIndex; i < ev.results.length; i++) text += ev.results[i][0].transcript
+    draft.value = text.trim()
+    // 最终结果到达（isFinal）→ 自动发送，串起"说话→转文字→DeepSeek→播报"全链
+    if (ev.results[ev.results.length - 1].isFinal && !voiceFinalSent && draft.value) {
+      voiceFinalSent = true
+      const t = draft.value
+      recognition.stop()
+      send(t, true)
+    }
+  }
+  recognition.onerror = (ev) => {
+    voiceState.value = 'error'
+    // not-allowed/service-not-allowed=拒绝麦克风权限；no-speech=没听清
+    voiceHint.value = ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
+      ? '麦克风权限被拒绝，请在浏览器地址栏允许后重试'
+      : ev.error === 'no-speech' ? '没听到说话，请再试一次' : `识别出错（${ev.error}），可改用文字输入`
+    setTimeout(() => { voiceState.value = 'idle' }, 2500)
+  }
+  recognition.onend = () => {
+    if (voiceState.value === 'listening') voiceState.value = 'idle' // 正常结束（已自动发送）
+  }
+  try {
+    recognition.start()
+  } catch {
+    voiceState.value = 'idle' // 已在识别中的重复 start 等异常：直接复位
+  }
+}
+
+onUnmounted(() => recognition && recognition.abort()) // 离开页面停识别，别占着麦克风
 
 // 首页卡片/推荐位跳转带 ?q= 预填问题：不自动发送（用户确认再发，避免误触发）
 onMounted(() => {
@@ -330,8 +390,16 @@ onUnmounted(() => {
             placeholder="输入问题（回车发送，≤500 字）"
             @keyup.enter="send()"
           />
+          <!-- 追加C 语音全链：浏览器原生 SpeechRecognition（ASR），不支持则整个按钮隐藏（降级口径） -->
+          <button
+            v-if="voiceSupported"
+            :class="['mic-btn', voiceState]"
+            :title="voiceState === 'listening' ? '说完自动发送，再点一次可手动结束' : '点一下说话'"
+            @click="toggleVoiceInput()"
+          >{{ voiceState === 'listening' ? '🔴 识别中' : '🎙' }}</button>
           <button :disabled="!draft.trim() || sending" @click="send()">发送</button>
         </div>
+        <p v-if="voiceHint" class="hint voice-hint">{{ voiceHint }}</p>
       </div>
 
       <DigitalHumanPanel ref="dhPanel" />
@@ -390,5 +458,14 @@ onUnmounted(() => {
   padding: 6px 14px; border: none; background: #2f6fed; color: #fff;
   border-radius: 6px; cursor: pointer; font-size: 13px;
 }
+/* 追加C 语音麦克风按钮：识别中红色呼吸提示，与发送键视觉区分 */
+.mic-btn { padding: 10px 14px; border: 1px solid #dbe2ee; background: #fff; color: #4a5568;
+  border-radius: 6px; cursor: pointer; font-size: 14px; }
+.mic-btn.listening { border-color: #d93026; color: #d93026; font-weight: 600;
+  animation: mic-pulse 1.2s ease-in-out infinite; }
+.mic-btn.error { border-color: #f0a020; color: #f0a020; }
+@keyframes mic-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(217,48,38,.25); }
+  50% { box-shadow: 0 0 0 6px rgba(217,48,38,0); } }
+.voice-hint { margin: -4px 0 8px; color: #f0a020; }
 code { background: #f0f4fb; padding: 1px 5px; border-radius: 4px; }
 </style>

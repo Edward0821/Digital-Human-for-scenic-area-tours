@@ -106,7 +106,7 @@ public class QaService {
      * answer 帧由 consumer 落库成功后经 ChatSessionRegistry 推送——推是加速，/qa/sync 兜底。
      */
     public QaRecord answerViaChat(String sessionId, Long userId, String question,
-                                  String clientId, long seq) {
+                                  String clientId, long seq, String interactionType) {
         long start = System.currentTimeMillis();
         CacheOutcome outcome = resolveAnswer(question);
         int latencyMs = (int) (System.currentTimeMillis() - start);
@@ -118,8 +118,10 @@ public class QaService {
         record.setUserId(userId);
         record.setQuestion(question);
         record.setAnswer(outcome.answer());
-        record.setInteractionType("TEXT");
-        record.setAnswerType("TEXT"); // 打样阶段统一文本回答；TTS 接入后变 TEXT_VOICE
+        // 追加C 语音全链 G4：interactionType 由 WS chat 帧透传（VOICE/TEXT/IMAGE，缺省 TEXT），落库即审计
+        record.setInteractionType(interactionType == null || interactionType.isBlank()
+                ? "TEXT" : interactionType.trim().toUpperCase());
+        record.setAnswerType("TEXT"); // 打样阶段统一文本回答；TTS 播报侧由前端 speechSynthesis 承担
         record.setLatencyMs(latencyMs);
         qaRecordProducer.send(record);
         incrPv();   // ★RPT-3：WS 实时问答也算今日 PV
