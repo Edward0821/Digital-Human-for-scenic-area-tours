@@ -332,6 +332,9 @@ public class QaService {
         for (QaRecord r : pageResult.getRecords()) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", r.getId());
+            // 卡 B-1：历史分页出参补 seq——前端"加载更早消息"用它做去重（seenSeqs）与升序插顶；
+            // WS 之前的旧 HTTP 问答行 seq 为 NULL，前端按"seq 为空跳过"口径过滤
+            item.put("seq", r.getSeq());
             item.put("sessionId", r.getSessionId());
             item.put("question", r.getQuestion());
             item.put("answer", r.getAnswer());
