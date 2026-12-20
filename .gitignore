@@ -33,3 +33,6 @@ __pycache__/
 
 # G6 评测运行产物（评阅表模板入库，实时结果不入库）
 tools/eval-g6/评测结果*.csv
+
+# 交付包镜像 tar（1.1G 不入 git：按 README 分发方式走物理拷贝 U盘/网盘）
+deploy/delivery/images/
