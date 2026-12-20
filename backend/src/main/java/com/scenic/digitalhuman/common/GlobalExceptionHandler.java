@@ -21,8 +21,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Result<Void> handleValidException(MethodArgumentNotValidException e) {
-        FieldError fieldError = e.getBindingResult().getFieldError();
-        String message = fieldError != null ? fieldError.getDefaultMessage() : "参数校验失败";
+        // 同一字段挂多条约束（@NotBlank + @Size）时违反顺序不保证——"空缺"优先于"格式/长度"：
+        // 空是更早、更根本的错误，且"不能为空"是既有口径（Apifox 反例断言依赖此消息），保持稳定
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .sorted(java.util.Comparator.comparing(m -> !m.contains("不能为空")))
+                .findFirst()
+                .orElse("参数校验失败");
         return Result.fail(ErrorCode.BAD_PARAM, message);
     }
 

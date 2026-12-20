@@ -208,6 +208,39 @@ class ParamValidationMockMvcTest {
     }
 
     @Test
+    @DisplayName("AUTH-1 邮箱格式非法 → 10001「邮箱格式不正确」（API 直调防绕过：前端正则的后端镜像）")
+    void auth_register_badEmail_10001() throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"qa_ok\",\"password\":\"Passw0rd!23\",\"email\":\"not-an-email\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(10001))
+                .andExpect(jsonPath("$.message").value("邮箱格式不正确"));
+    }
+
+    @Test
+    @DisplayName("AUTH-1 密码过短（<6）→ 10001「密码长度 6~64 位」")
+    void auth_register_shortPassword_10001() throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"qa_ok\",\"password\":\"123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(10001))
+                .andExpect(jsonPath("$.message").value("密码长度 6~64 位"));
+    }
+
+    @Test
+    @DisplayName("AUTH-1 用户名过长（>50）→ 10001「用户名长度 3~50 字符」")
+    void auth_register_longUsername_10001() throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + "u".repeat(51) + "\",\"password\":\"Passw0rd!23\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(10001))
+                .andExpect(jsonPath("$.message").value("用户名长度 3~50 字符"));
+    }
+
+    @Test
     @DisplayName("AUTH-1 合法注册 → code=0（service 被调用）")
     void auth_register_valid_passThrough() throws Exception {
         when(authService.register(anyString(), anyString(), any(), any()))
