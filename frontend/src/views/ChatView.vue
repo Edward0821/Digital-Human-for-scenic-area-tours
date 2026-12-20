@@ -129,6 +129,55 @@ async function syncPull(reason) {
   }
 }
 
+// ============ 卡 B-1：向上翻加载更早历史（QA-3 分页，复用 seenSeqs 去重） ============
+// 游标口径（与 lastSeq 同款存 localStorage，key 按会话区分）：历史页码运行期递增，
+// "已翻到底"状态持久化——刷新后不再出现已翻完的入口。
+// 去重口径：同一轮问答在历史表与实时推送/补拉里都会出现，seenSeqs 统一拦截；
+// seq 为 NULL 的旧 HTTP 问答行（WS 上线前的记录）按任务卡口径跳过。
+const HIST_DONE_KEY = `chat:histDone:${sessionId}`
+const historyLoading = ref(false)
+const historyDone = ref(localStorage.getItem(HIST_DONE_KEY) === '1')
+let historyPage = 0 // 已加载的历史页数（0=未开始；从第 1 页=最新一页往回翻）
+
+async function loadEarlier() {
+  if (historyLoading.value || historyDone.value) return
+  historyLoading.value = true
+  const box = document.querySelector('.chat-box')
+  const prevHeight = box?.scrollHeight || 0
+  try {
+    const { data: res } = await http.get('/qa/records', {
+      params: { sessionId, page: ++historyPage, size: 20 },
+    })
+    const d = res.data || {}
+    // seq 为空跳过 + seenSeqs 去重，剩余按 seq 升序插到消息列表顶部
+    const rows = (d.list || [])
+      .filter((r) => r.seq != null && !seenSeqs.has(r.seq))
+      .sort((a, b) => a.seq - b.seq)
+    const pairs = []
+    for (const r of rows) {
+      seenSeqs.add(r.seq)
+      pairs.push(
+        { role: 'user', text: r.question, status: 'sent', seq: r.seq, clientId: null },
+        { role: 'bot', text: r.answer, seq: r.seq, latencyMs: r.latencyMs },
+      )
+    }
+    if (pairs.length) messages.value.unshift(...pairs)
+    if (d.has_more === false) {
+      historyDone.value = true
+      localStorage.setItem(HIST_DONE_KEY, '1') // 游标到底状态持久化（与 lastSeq 同款口径）
+    }
+    // 滚动锚点：插顶后把滚动条下移同样的高度——用户视角停在原消息上（不闪跳）
+    await nextTick()
+    if (box) box.scrollTop += box.scrollHeight - prevHeight
+    console.log(`[chat] 历史第 ${historyPage} 页：去重后新增 ${pairs.length / 2} 轮问答`)
+  } catch (e) {
+    historyPage-- // 失败回退游标，允许重试同一页
+    console.warn('[chat] 历史加载失败：', e.message)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
 // ============ 收帧处理 ============
 function onAck(frame) {
   const msg = messages.value.find((m) => m.clientId === frame.clientId && m.role === 'user')
@@ -346,6 +395,12 @@ onUnmounted(() => {
     <div class="chat-layout">
       <div class="chat-main">
         <div class="chat-box">
+          <!-- 卡 B-1：向上翻加载更早历史（QA-3 分页兜底；翻到底后入口持久化隐藏） -->
+          <div v-if="!historyDone" class="hist-row">
+            <button class="hist-btn" :disabled="historyLoading" @click="loadEarlier">
+              {{ historyLoading ? '加载中…' : '↑ 加载更早消息' }}
+            </button>
+          </div>
           <template v-for="(m, i) in messages" :key="i">
             <!-- 识景结果卡片（追加任务 D）：命中给详情、未命中如实告知 -->
             <div v-if="m.role === 'reco'" class="reco-card" :class="{ ok: m.recognized, bad: m.recognized === false }">
@@ -433,6 +488,13 @@ onUnmounted(() => {
 .latency { display: block; font-size: 12px; opacity: .75; margin-top: 2px; font-style: normal; }
 .status { font-size: 12px; color: #8a94a6; }
 .empty { text-align: center; margin-top: 180px; }
+/* 卡 B-1：历史分页加载入口 */
+.hist-row { text-align: center; margin-bottom: 10px; }
+.hist-btn {
+  padding: 6px 16px; border: 1px solid #dbe2ee; background: #fff; color: #4a5568;
+  border-radius: 6px; cursor: pointer; font-size: 12px;
+}
+.hist-btn:disabled { opacity: .5; cursor: not-allowed; }
 .input-row { display: flex; gap: 8px; }
 .input-row input {
   flex: 1; padding: 10px 12px; border: 1px solid #dbe2ee; border-radius: 6px; font-size: 14px;
