@@ -71,6 +71,7 @@ function connect() {
     retry = 0 // ① 重置退避计数
     startHeartbeat() // ② 启动 30s 心跳
     syncPull('连接建立') // ③ 补拉兜底（推是加速，拉是兜底）
+    loadLatest() // ④ 初始历史恢复：拉最新一页（卡 B-1 修正——消息列表不持久化，返回页面必须重拉）
   }
 
   ws.onmessage = (ev) => {
@@ -130,14 +131,58 @@ async function syncPull(reason) {
 }
 
 // ============ 卡 B-1：向上翻加载更早历史（QA-3 分页，复用 seenSeqs 去重） ============
-// 游标口径（与 lastSeq 同款存 localStorage，key 按会话区分）：历史页码运行期递增，
-// "已翻到底"状态持久化——刷新后不再出现已翻完的入口。
+// 口径修正（组长复核）：历史分页状态【只存内存】——消息列表本身不持久化，
+// "翻到底"标记持久化会导致返回页面后按钮永久消失、历史再也进不来（BUG：B-1-001）。
+// 进页面自动拉最新一页历史恢复上下文，historyDone 由该次响应的 has_more 推导。
 // 去重口径：同一轮问答在历史表与实时推送/补拉里都会出现，seenSeqs 统一拦截；
 // seq 为 NULL 的旧 HTTP 问答行（WS 上线前的记录）按任务卡口径跳过。
-const HIST_DONE_KEY = `chat:histDone:${sessionId}`
 const historyLoading = ref(false)
-const historyDone = ref(localStorage.getItem(HIST_DONE_KEY) === '1')
-let historyPage = 0 // 已加载的历史页数（0=未开始；从第 1 页=最新一页往回翻）
+const historyDone = ref(false) // 只存内存：每次进页面重新由 has_more 推导
+let historyPage = 0 // 已加载的历史页数（0=未开始；第 1 页=最新一页往回翻）
+
+async function fetchHistoryPage() {
+  const { data: res } = await http.get('/qa/records', {
+    params: { sessionId, page: historyPage, size: 20 },
+  })
+  const d = res.data || {}
+  // seq 为空跳过 + seenSeqs 去重，剩余按 seq 升序插到消息列表顶部
+  const rows = (d.list || [])
+    .filter((r) => r.seq != null && !seenSeqs.has(r.seq))
+    .sort((a, b) => a.seq - b.seq)
+  const pairs = []
+  for (const r of rows) {
+    seenSeqs.add(r.seq)
+    pairs.push(
+      { role: 'user', text: r.question, status: 'sent', seq: r.seq, clientId: null },
+      { role: 'bot', text: r.answer, seq: r.seq, latencyMs: r.latencyMs },
+    )
+  }
+  if (pairs.length) messages.value.unshift(...pairs)
+  historyDone.value = d.has_more === false
+  // 历史页含本会话最新 seq → 把同步游标推进到最新，避免补拉重复（补拉侧 seenSeqs 双保险）
+  if (rows.length) {
+    const maxSeq = Math.max(...rows.map((r) => r.seq))
+    if (maxSeq > lastSeqCur) saveLastSeq(maxSeq)
+  }
+  return pairs.length
+}
+
+/** 进页面自动恢复：拉最新一页历史（有历史恢复上下文；无历史 has_more=false → 按钮不出现） */
+async function loadLatest() {
+  if (historyLoading.value) return
+  historyLoading.value = true
+  try {
+    historyPage = 1
+    const added = await fetchHistoryPage()
+    scrollBottom()
+    console.log(`[chat] 初始历史第 1 页：新增 ${added / 2} 轮问答，has_more=${!historyDone.value}`)
+  } catch (e) {
+    historyPage = 0 // 失败复位游标，按钮保留可重试
+    console.warn('[chat] 初始历史加载失败：', e.message)
+  } finally {
+    historyLoading.value = false
+  }
+}
 
 async function loadEarlier() {
   if (historyLoading.value || historyDone.value) return
@@ -145,31 +190,12 @@ async function loadEarlier() {
   const box = document.querySelector('.chat-box')
   const prevHeight = box?.scrollHeight || 0
   try {
-    const { data: res } = await http.get('/qa/records', {
-      params: { sessionId, page: ++historyPage, size: 20 },
-    })
-    const d = res.data || {}
-    // seq 为空跳过 + seenSeqs 去重，剩余按 seq 升序插到消息列表顶部
-    const rows = (d.list || [])
-      .filter((r) => r.seq != null && !seenSeqs.has(r.seq))
-      .sort((a, b) => a.seq - b.seq)
-    const pairs = []
-    for (const r of rows) {
-      seenSeqs.add(r.seq)
-      pairs.push(
-        { role: 'user', text: r.question, status: 'sent', seq: r.seq, clientId: null },
-        { role: 'bot', text: r.answer, seq: r.seq, latencyMs: r.latencyMs },
-      )
-    }
-    if (pairs.length) messages.value.unshift(...pairs)
-    if (d.has_more === false) {
-      historyDone.value = true
-      localStorage.setItem(HIST_DONE_KEY, '1') // 游标到底状态持久化（与 lastSeq 同款口径）
-    }
+    historyPage++
+    const added = await fetchHistoryPage()
     // 滚动锚点：插顶后把滚动条下移同样的高度——用户视角停在原消息上（不闪跳）
     await nextTick()
     if (box) box.scrollTop += box.scrollHeight - prevHeight
-    console.log(`[chat] 历史第 ${historyPage} 页：去重后新增 ${pairs.length / 2} 轮问答`)
+    console.log(`[chat] 历史第 ${historyPage} 页：去重后新增 ${added / 2} 轮问答`)
   } catch (e) {
     historyPage-- // 失败回退游标，允许重试同一页
     console.warn('[chat] 历史加载失败：', e.message)
