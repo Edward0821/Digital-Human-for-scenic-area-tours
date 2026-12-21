@@ -50,6 +50,12 @@ server:
       prefix: access
       # 来源 IP | 方法+路径 | 状态码 | 耗时ms
       pattern: '%h "%r" %s %Dms'
+  # 识景图片上传上限（部署实测 12-21 补）：docker profile 此前缺这段回落默认 1MB，
+  # 与 nginx client_max_body_size 12m 一起构成两层限制——口径同 application-dev.yml
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
 
 # 云能力密钥（第十五周）：容器环境走环境变量注入——识景 Qwen3-VL / TTS CosyVoice2，
 # 不配则对应功能降级（识景返回明确错误、TTS 前端降级本地播报），主链路问答不受影响。
