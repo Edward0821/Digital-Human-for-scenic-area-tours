@@ -79,9 +79,11 @@ app:
       api-key: ${RAG_EMBEDDING_API_KEY:}
       model: Qwen/Qwen3-Embedding-0.6B
     llm:
-      base-url: https://api.deepseek.com/v1
+      # 生成端点也走硅基流动（部署实测 12-21：组里只有硅基流动一把 key，
+      # api.deepseek.com 需要 DeepSeek 官方 key，401 authentication_error）
+      base-url: https://api.siliconflow.cn/v1
       api-key: ${RAG_LLM_API_KEY:}
-      model: deepseek-chat
+      model: deepseek-ai/DeepSeek-V3
       temperature: 0.3
       max-tokens: 512
       timeout-seconds: 30
