@@ -110,13 +110,16 @@ public class QaRecordConsumer {
                     record.getId(), record.getSessionId(), record.getSeq(),
                     record.getClientId(), record.getQuestion());
 
-            // 第十一周：落库成功后推 answer 帧（契约：{type:"answer",seq,question,answer,latencyMs}）。
+            // 第十一周：落库成功后推 answer 帧。QA-2 评价闭环（部署实测 12-21 补）：
+            // 帧里带 recordId，前端凭它调 POST /qa/records/{id}/feedback 打好评/差评
+            // ——此前帧里没有 recordId，前端无处挂评价按钮，满意度报告页永远无数据。
             // 只推 WS 通道来的消息（seq != null；HTTP 旧链路消息无 seq，且本就没有 WS 会话）。
             // 推送失败仅记日志、不重试、不影响 offset 提交——sync 补拉兜底（PPT P12 推是加速拉是兜底）。
             if (record.getSeq() != null) {
                 String answerFrame = objectMapper.writeValueAsString(Map.of(
                         "type", "answer",
                         "seq", record.getSeq(),
+                        "recordId", record.getId(),
                         "question", record.getQuestion(),
                         "answer", record.getAnswer(),
                         "latencyMs", record.getLatencyMs()));

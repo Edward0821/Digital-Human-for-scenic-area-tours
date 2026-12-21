@@ -37,7 +37,9 @@ const CLIENTNO_KEY = `chat:clientNo:${sessionId}`
 let clientNo = Number(localStorage.getItem(CLIENTNO_KEY) || 0)
 
 // ============ 消息状态 ============
-// { role:'user'|'bot', text, status:'sending'|'sent'|'failed', clientId?, seq?, latencyMs? }
+// { role:'user'|'bot', text, status:'sending'|'sent'|'failed', clientId?, seq?, latencyMs?, recordId?, rated? }
+// recordId：QA-2 评价闭环（部署实测 12-21 补）——answer 帧/补拉/历史分页都带，
+// 凭它调 POST /qa/records/{id}/feedback 打好评/差评；rated：本条已评价（GOOD/BAD）
 const messages = ref([])
 const dhPanel = ref(null) // 数字人面板实例：AI 回复到达时调 speak() 语音播报（DH-6）
 const lastSeq = Number(localStorage.getItem(`chat:lastSeq:${sessionId}`) || 0)
@@ -154,7 +156,7 @@ async function fetchHistoryPage() {
     seenSeqs.add(r.seq)
     pairs.push(
       { role: 'user', text: r.question, status: 'sent', seq: r.seq, clientId: null },
-      { role: 'bot', text: r.answer, seq: r.seq, latencyMs: r.latencyMs },
+      { role: 'bot', text: r.answer, seq: r.seq, latencyMs: r.latencyMs, recordId: r.id, rated: r.satisfaction || null },
     )
   }
   if (pairs.length) messages.value.unshift(...pairs)
@@ -229,7 +231,7 @@ function applyAnswer(m, fromSync = false) {
   const idx = messages.value.findIndex((u) => u.role === 'user' && u.seq === m.seq)
   const pair = [
     ...(idx === -1 ? [{ role: 'user', text: m.question, status: 'sent', seq: m.seq, clientId: null }] : []),
-    { role: 'bot', text: m.answer, seq: m.seq, latencyMs: m.latencyMs },
+    { role: 'bot', text: m.answer, seq: m.seq, latencyMs: m.latencyMs, recordId: m.recordId, rated: m.satisfaction || null },
   ]
   if (idx === -1) messages.value.push(...pair)
   else messages.value.splice(idx + 1, 0, pair[0])
@@ -241,6 +243,21 @@ async function scrollBottom() {
   await nextTick()
   const box = document.querySelector('.chat-box')
   if (box) box.scrollTop = box.scrollHeight
+}
+
+// ============ QA-2 满意度评价（部署实测 12-21 补：满意度报告页的数据源头） ============
+// 游客对回答点 👍/👎 → POST /qa/records/{id}/feedback（匿名按 sessionId 归属，服务端防 IDOR）；
+// 重复评价后端 409，前端置灰不可点；失败静默提示不打断聊天
+async function rate(recordId, value, msg) {
+  if (!recordId || msg.rated) return
+  try {
+    await http.post(`/qa/records/${recordId}/feedback?sessionId=${encodeURIComponent(sessionId)}`, {
+      satisfaction: value,
+    })
+    msg.rated = value // 成功才置态（GOOD/BAD），按钮随之变已评价
+  } catch (e) {
+    alert(e.code === 'BIZ_20007' ? '这条已经评价过啦' : '评价失败，请稍后再试')
+  }
 }
 
 // ============ 发送 ============
@@ -449,6 +466,16 @@ onUnmounted(() => {
                 <span v-html="esc(m.text)"></span>
                 <em v-if="m.latencyMs != null" class="latency">{{ m.latencyMs }}ms</em>
               </div>
+              <!-- QA-2 评价入口：回答气泡下方 👍/👎（评价后置灰，喂饱满意度报告页） -->
+              <div v-if="m.role === 'bot' && m.recordId" class="rate-row">
+                <template v-if="m.rated">
+                  <span class="rated-tip">{{ m.rated === 'GOOD' ? '✓ 已赞，谢谢反馈' : '✓ 已收到差评反馈' }}</span>
+                </template>
+                <template v-else>
+                  <button class="rate-btn" title="有帮助" @click="rate(m.recordId, 'GOOD', m)">👍</button>
+                  <button class="rate-btn" title="没帮助" @click="rate(m.recordId, 'BAD', m)">👎</button>
+                </template>
+              </div>
               <span v-if="m.role === 'user'" class="status">
                 <template v-if="m.status === 'sending'">发送中…</template>
                 <template v-else-if="m.status === 'sent'">✓</template>
@@ -513,6 +540,11 @@ onUnmounted(() => {
 .bubble.user { background: #2f6fed; color: #fff; border-top-right-radius: 2px; }
 .latency { display: block; font-size: 12px; opacity: .75; margin-top: 2px; font-style: normal; }
 .status { font-size: 12px; color: #8a94a6; }
+/* QA-2 评价入口：bot 气泡下方一行小按钮（评价后置灰文案） */
+.rate-row { display: flex; gap: 6px; align-items: center; margin: 2px 0 6px 44px; }
+.rate-btn { border: 1px solid #d5deed; background: #fff; border-radius: 6px; padding: 1px 8px; font-size: 13px; cursor: pointer; line-height: 1.4; }
+.rate-btn:hover { background: #eef3fb; border-color: #b9c7e0; }
+.rated-tip { font-size: 12px; color: #8a94a6; }
 .empty { text-align: center; margin-top: 180px; }
 /* 卡 B-1：历史分页加载入口 */
 .hist-row { text-align: center; margin-bottom: 10px; }

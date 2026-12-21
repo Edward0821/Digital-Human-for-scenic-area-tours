@@ -238,9 +238,13 @@ public class QaService {
         long lastSeq = afterSeq;
         for (QaRecord r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
+            // QA-2 评价闭环（部署实测 12-21 补）：补拉也带 id/satisfaction，
+            // 前端对补拉到达的历史消息同样渲染评价按钮/已评价态
+            m.put("id", r.getId());
             m.put("seq", r.getSeq());
             m.put("question", r.getQuestion());
             m.put("answer", r.getAnswer());
+            m.put("satisfaction", r.getSatisfaction());
             m.put("latencyMs", r.getLatencyMs());
             messages.add(m);
             if (r.getSeq() != null && r.getSeq() > lastSeq) {
