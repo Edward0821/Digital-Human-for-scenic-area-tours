@@ -44,6 +44,10 @@ spring:
 server:
   tomcat:
     basedir: /app/tomcat
+    # 识景传图（部署实测 12-21）：Tomcat 连接器 max-http-form-post-size 默认 2MB，
+    # 先于 Spring multipart 限制生效——3MB+ 图片直接 MaxUploadSizeExceededException
+    # （症状：小图能识别、大图全挂）。抬到 20MB 与 multipart 上限对齐
+    max-http-form-post-size: 20MB
     accesslog:
       enabled: true
       directory: logs
