@@ -3,3 +3,15 @@
 spring:
   datasource:
     password: 你的MySQL密码
+
+# RAG 问答管线（第十四周 G3）：两个 key 都在硅基流动 / DeepSeek 平台申请
+#（RAG_EMBEDDING_API_KEY / RAG_LLM_API_KEY 也可走环境变量）
+
+# 追加 D 识景：硅基流动申请 API Key 后填这里（多模态模型 Qwen2.5-VL）
+#env:
+#  RECOGNIZE_API_KEY: sk-xxxxxxxx
+# 或直接以 spring 配置形式覆盖（二选一）：
+# app:
+#   recognize:
+#     api-key: sk-xxxxxxxx
+

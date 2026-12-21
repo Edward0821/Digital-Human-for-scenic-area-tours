@@ -8,6 +8,7 @@ import com.scenic.digitalhuman.common.ErrorCode;
 import com.scenic.digitalhuman.entity.QaRecord;
 import com.scenic.digitalhuman.kafka.QaRecordProducer;
 import com.scenic.digitalhuman.mapper.QaRecordMapper;
+import com.scenic.digitalhuman.rag.RagService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,8 +40,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * - TTL 全部加随机偏移：防大量 key 同时过期集体打库（缓存雪崩）
  * - 问题指纹缓存对不存在的输入同样生效（空值缓存思路，防缓存穿透反复打库）
  *
- * 答案生成为关键词规则打样（STUB）：第十一周替换为 RAG 管线
- * （文档 → 分片 → BGE 向量化 → Redis 向量检索）。
+ * 答案生成（第十四周 G3 RAG 已就位）：问题向量化 → Redis 向量检索 → DeepSeek 有据生成；
+ * RAG 未就绪/异常时自动降级回关键词 STUB（见 generateAnswer / stubAnswer）。
  */
 @Slf4j
 @Service
@@ -51,12 +52,15 @@ public class QaService {
     private static final String HOT_PREFIX = "scenic:qa:hot:";
     /** 问题指纹 → 访问计数（热点判定依据） */
     private static final String COUNT_PREFIX = "scenic:qa:qcount:";
+    /** 今日 PV 计数前缀（RPT-3 大屏：提问一次 INCR 一次，按天隔离） */
+    public static final String PV_PREFIX = "scenic:counter:pv:";
     /** 计数窗口（滑动 1 小时） */
     private static final Duration COUNT_WINDOW = Duration.ofHours(1);
 
     private final StringRedisTemplate redis;
     private final QaRecordProducer qaRecordProducer;
     private final QaRecordMapper qaRecordMapper;
+    private final RagService ragService;
 
     @Value("${app.qa.hot-count-threshold:2}")
     private int hotCountThreshold;
@@ -67,7 +71,7 @@ public class QaService {
     @Value("${app.qa.hot-ttl-jitter-minutes:5}")
     private long hotTtlJitterMinutes;
 
-    /** 回答生成打样入口（STUB，第十一周换 RAG） */
+    /** 回答生成入口（QA-1 契约不变，内部走 RAG→STUB 降级链） */
     public Map<String, Object> answer(String sessionId, Long userId, String question,
                                       String interactionType, String imageUrl) {
         long start = System.currentTimeMillis();
@@ -85,6 +89,7 @@ public class QaService {
         record.setImageUrl(imageUrl);
         record.setLatencyMs(latencyMs);
         qaRecordProducer.send(record);
+        incrPv();   // ★RPT-3：今日 PV +1（INCR 原子，提问即计数；失败静默不影响回答）
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("answer", outcome.answer());
@@ -101,7 +106,7 @@ public class QaService {
      * answer 帧由 consumer 落库成功后经 ChatSessionRegistry 推送——推是加速，/qa/sync 兜底。
      */
     public QaRecord answerViaChat(String sessionId, Long userId, String question,
-                                  String clientId, long seq) {
+                                  String clientId, long seq, String interactionType) {
         long start = System.currentTimeMillis();
         CacheOutcome outcome = resolveAnswer(question);
         int latencyMs = (int) (System.currentTimeMillis() - start);
@@ -113,11 +118,26 @@ public class QaService {
         record.setUserId(userId);
         record.setQuestion(question);
         record.setAnswer(outcome.answer());
-        record.setInteractionType("TEXT");
-        record.setAnswerType("TEXT"); // 打样阶段统一文本回答；TTS 接入后变 TEXT_VOICE
+        // 追加C 语音全链 G4：interactionType 由 WS chat 帧透传（VOICE/TEXT/IMAGE，缺省 TEXT），落库即审计
+        record.setInteractionType(interactionType == null || interactionType.isBlank()
+                ? "TEXT" : interactionType.trim().toUpperCase());
+        record.setAnswerType("TEXT"); // 打样阶段统一文本回答；TTS 播报侧由前端 speechSynthesis 承担
         record.setLatencyMs(latencyMs);
         qaRecordProducer.send(record);
+        incrPv();   // ★RPT-3：WS 实时问答也算今日 PV
         return record;
+    }
+
+    /** 今日 PV +1：Redis INCR 单命令原子；按天 key 天然翻页，2 天 TTL 自动清理 */
+    private void incrPv() {
+        try {
+            String key = PV_PREFIX + java.time.LocalDate.now()
+                    .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+            redis.opsForValue().increment(key);
+            redis.expire(key, Duration.ofDays(2));
+        } catch (Exception e) {
+            log.warn("[RPT-3] 今日 PV 计数失败（不影响问答）：{}", e.getMessage());
+        }
     }
 
     /**
@@ -153,10 +173,24 @@ public class QaService {
     }
 
     /**
-     * 答案生成（STUB）：关键词规则打样，验证整条高并发链路；
-     * 第十一周 RAG 管线就位后替换本方法（检索 → 重排 → 生成）。
+     * 答案生成主入口（第十四周 G3 RAG 就位）：RAG 管线优先——
+     * 问题向量化 → Redis KNN 召回 → DeepSeek 有据生成（见 RagService）。
+     * 未就绪（key 未配/开关关）或 RAG 抛异常时降级回关键词 STUB——
+     * 问答链路永不中断，"降级不降摆"与 QA 缓存/Kafka 降级同口径。
      */
     private String generateAnswer(String question) {
+        if (ragService.isReady()) {
+            try {
+                return ragService.answer(question).answer();
+            } catch (Exception e) {
+                log.warn("[RAG] 生成失败，降级关键词 STUB：{}", e.getMessage());
+            }
+        }
+        return stubAnswer(question);
+    }
+
+    /** 关键词规则 STUB（原打样逻辑保留作降级预案）：验证高并发链路时代的答案生成 */
+    private String stubAnswer(String question) {
         String q = question.trim().toLowerCase();
         if (q.contains("门票") || q.contains("票价") || q.contains("多少钱")) {
             return "成人票 80 元，学生/老人半价 40 元，1.2 米以下儿童免票。您可以在景区官方小程序或入口售票处购买。";
@@ -298,6 +332,9 @@ public class QaService {
         for (QaRecord r : pageResult.getRecords()) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", r.getId());
+            // 卡 B-1：历史分页出参补 seq——前端"加载更早消息"用它做去重（seenSeqs）与升序插顶；
+            // WS 之前的旧 HTTP 问答行 seq 为 NULL，前端按"seq 为空跳过"口径过滤
+            item.put("seq", r.getSeq());
             item.put("sessionId", r.getSessionId());
             item.put("question", r.getQuestion());
             item.put("answer", r.getAnswer());

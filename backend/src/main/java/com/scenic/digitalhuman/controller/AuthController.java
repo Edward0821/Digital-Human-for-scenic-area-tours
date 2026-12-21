@@ -4,7 +4,9 @@ import com.scenic.digitalhuman.common.Result;
 import com.scenic.digitalhuman.service.AuthService;
 import com.scenic.digitalhuman.service.CaptchaService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -94,17 +96,21 @@ public class AuthController {
 
     // ================= 请求体 =================
 
+    /** 校验口径与前端 LoginView RULES 镜像（前端失焦即时校验 = 第一层，这里 JSR-380 = 第二层，防 API 直调绕过） */
     public record RegisterReq(
-            @NotBlank(message = "用户名不能为空") String username,
-            @NotBlank(message = "密码不能为空") String password,
+            @NotBlank(message = "用户名不能为空")
+            @Size(min = 3, max = 50, message = "用户名长度 3~50 字符") String username,
+            @NotBlank(message = "密码不能为空")
+            @Size(min = 6, max = 64, message = "密码长度 6~64 位") String password,
             String nickname,
-            String email) {
+            @Email(message = "邮箱格式不正确")
+            @Size(max = 100, message = "邮箱过长") String email) {
     }
 
     public record LoginReq(
             @NotBlank(message = "登录方式不能为空") String loginType, // PASSWORD | EMAIL_CODE
-            String username,
-            String password,
+            @Size(max = 50, message = "用户名过长") String username,
+            @Size(max = 64, message = "密码过长") String password,
             String email,
             String emailCode,
             String captchaId,
@@ -115,13 +121,16 @@ public class AuthController {
     }
 
     public record EmailCodeReq(
-            @NotBlank(message = "邮箱不能为空") String email,
+            @NotBlank(message = "邮箱不能为空")
+            @Email(message = "邮箱格式不正确") String email,
             @NotBlank(message = "场景不能为空") String scene) { // LOGIN | RESET
     }
 
     public record ResetReq(
-            @NotBlank(message = "邮箱不能为空") String email,
+            @NotBlank(message = "邮箱不能为空")
+            @Email(message = "邮箱格式不正确") String email,
             @NotBlank(message = "邮箱验证码不能为空") String emailCode,
-            @NotBlank(message = "新密码不能为空") String newPassword) {
+            @NotBlank(message = "新密码不能为空")
+            @Size(min = 6, max = 64, message = "密码长度 6~64 位") String newPassword) {
     }
 }

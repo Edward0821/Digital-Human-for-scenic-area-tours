@@ -34,9 +34,12 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/api/v1/auth",             // 注册/登录/验证码/刷新/重置 全匿名
             "/api/v1/health",
             "/api/v1/scenic-spots",
+            "/api/v1/search",           // 第十三周：全文搜索/下拉联想（游客公开；/admin/search/sync 以 /admin 前缀受保护）
             "/api/v1/routes",
             "/api/v1/qa",
             "/api/v1/dicts",
+            "/api/v1/track",            // 第十三周追加一：TRK-1 埋点上报（游客可用，业务侧自取登录态）
+            "/api/v1/recommend",        // 第十三周追加一：REC-1 推荐位（匿名可用，画像键=sessionId）
             "/api/v1/files/simple",     // FILE-5 小文件直传（可选登录）
             "/ws"                       // 第十一周：WS 握手鉴权在 handler 内做 token 校验，不走拦截器
     );

@@ -22,6 +22,47 @@ const loginForm = reactive({ username: '', password: '', captchaCode: '', email:
 const regForm = reactive({ username: '', password: '', nickname: '', email: '' })
 const resetForm = reactive({ email: '', emailCode: '', newPassword: '' })
 
+/**
+ * 即时校验（第十三周任务 B4·老师清单"输入即时校验，失焦即报，不等提交"）
+ * 只做"格式/必填"这种前端能判的规则，业务校验仍由后端兜底；
+ * 失焦触发，输入时清掉对应错误提示（不边打边红，避免吵）。
+ */
+const fieldErr = reactive({})
+const EMAIL_RE = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/
+
+const RULES = {
+  username: (v) => (!v ? '请输入用户名' : v.length < 3 || v.length > 50 ? '用户名长度 3~50 字符' : ''),
+  password: (v) => (!v ? '请输入密码' : v.length < 6 ? '密码至少 6 位' : ''),
+  // 登录只查非空：老账号可能设过更短的密码，这里不能拿注册规则去拦人
+  passwordLogin: (v) => (!v ? '请输入密码' : ''),
+  email: (v) => (!v ? '请输入邮箱' : !EMAIL_RE.test(v) ? '邮箱格式不正确' : ''),
+  emailOptional: (v) => (v && !EMAIL_RE.test(v) ? '邮箱格式不正确' : ''),
+  code: (v) => (!v ? '请输入验证码' : ''),
+  newPassword: (v) => (!v ? '请输入新密码' : v.length < 6 ? '密码至少 6 位' : ''),
+}
+
+/** 失焦校验：key 区分字段实例，rule 指定用哪条规则 */
+function blurCheck(key, value, rule) {
+  const text = RULES[rule](String(value ?? '').trim())
+  if (text) fieldErr[key] = text
+  else delete fieldErr[key]
+}
+
+/** 重新输入时先抹掉该字段的错误，避免"改对了还红着" */
+function clearErr(key) {
+  delete fieldErr[key]
+}
+
+/** 提交前统一过一遍（失焦没碰到的字段也能拦住） */
+function validateAll(pairs) {
+  let firstBad = ''
+  pairs.forEach(([key, value, rule]) => {
+    blurCheck(key, value, rule)
+    if (!firstBad && fieldErr[key]) firstBad = fieldErr[key]
+  })
+  return firstBad
+}
+
 async function refreshCaptcha() {
   const { data: res } = await http.get('/auth/captcha')
   captcha.value = res.data
@@ -53,6 +94,20 @@ function afterLogin(data) {
 }
 
 async function doLogin() {
+  const bad = loginWay.value === 'PASSWORD'
+    ? validateAll([
+        ['loginUsername', loginForm.username, 'username'],
+        ['loginPassword', loginForm.password, 'passwordLogin'],
+      ])
+    : validateAll([
+        ['loginEmail', loginForm.email, 'email'],
+        ['loginCode', loginForm.emailCode, 'code'],
+      ])
+  if (bad) {
+    msg.value = bad
+    ok.value = false
+    return
+  }
   try {
     const body = loginWay.value === 'PASSWORD'
       ? { loginType: 'PASSWORD', username: loginForm.username, password: loginForm.password,
@@ -68,6 +123,16 @@ async function doLogin() {
 }
 
 async function doRegister() {
+  const bad = validateAll([
+    ['regUsername', regForm.username, 'username'],
+    ['regPassword', regForm.password, 'password'],
+    ['regEmail', regForm.email, 'emailOptional'],
+  ])
+  if (bad) {
+    msg.value = bad
+    ok.value = false
+    return
+  }
   try {
     await http.post('/auth/register', regForm)
     msg.value = '注册成功，请登录'
@@ -81,6 +146,16 @@ async function doRegister() {
 }
 
 async function doReset() {
+  const bad = validateAll([
+    ['resetEmail', resetForm.email, 'email'],
+    ['resetCode', resetForm.emailCode, 'code'],
+    ['resetPassword', resetForm.newPassword, 'newPassword'],
+  ])
+  if (bad) {
+    msg.value = bad
+    ok.value = false
+    return
+  }
   try {
     await http.post('/auth/reset-password', resetForm)
     msg.value = '密码已重置，请用新密码登录'
@@ -109,15 +184,34 @@ async function doReset() {
           <button :class="{ active: loginWay === 'EMAIL_CODE' }" @click="loginWay = 'EMAIL_CODE'">邮箱验证码</button>
         </div>
         <template v-if="loginWay === 'PASSWORD'">
-          <input v-model="loginForm.username" placeholder="用户名" />
-          <input v-model="loginForm.password" type="password" placeholder="密码" />
+          <input
+            v-model="loginForm.username"
+            placeholder="用户名"
+            @input="clearErr('loginUsername')"
+            @blur="blurCheck('loginUsername', loginForm.username, 'username')"
+          />
+          <p v-if="fieldErr.loginUsername" class="field-err">{{ fieldErr.loginUsername }}</p>
+          <input
+            v-model="loginForm.password"
+            type="password"
+            placeholder="密码"
+            @input="clearErr('loginPassword')"
+            @blur="blurCheck('loginPassword', loginForm.password, 'passwordLogin')"
+          />
+          <p v-if="fieldErr.loginPassword" class="field-err">{{ fieldErr.loginPassword }}</p>
           <div class="captcha-row">
             <input v-model="loginForm.captchaCode" placeholder="图形验证码" />
             <img v-if="captcha.imageBase64" :src="captcha.imageBase64" title="点击刷新" @click="refreshCaptcha" />
           </div>
         </template>
         <template v-else>
-          <input v-model="loginForm.email" placeholder="注册时的邮箱" />
+          <input
+            v-model="loginForm.email"
+            placeholder="注册时的邮箱"
+            @input="clearErr('loginEmail')"
+            @blur="blurCheck('loginEmail', loginForm.email, 'email')"
+          />
+          <p v-if="fieldErr.loginEmail" class="field-err">{{ fieldErr.loginEmail }}</p>
           <div class="captcha-row">
             <input v-model="loginForm.emailCode" placeholder="6 位邮箱验证码" />
             <button class="ghost" :disabled="emailCountdown > 0" @click="sendEmailCode">
@@ -130,23 +224,55 @@ async function doReset() {
 
       <!-- 注册 -->
       <div v-else-if="mode === 'register'">
-        <input v-model="regForm.username" placeholder="用户名（3~50 字符）" />
-        <input v-model="regForm.password" type="password" placeholder="密码" />
+        <input
+          v-model="regForm.username"
+          placeholder="用户名（3~50 字符）"
+          @input="clearErr('regUsername')"
+          @blur="blurCheck('regUsername', regForm.username, 'username')"
+        />
+        <p v-if="fieldErr.regUsername" class="field-err">{{ fieldErr.regUsername }}</p>
+        <input
+          v-model="regForm.password"
+          type="password"
+          placeholder="密码"
+          @input="clearErr('regPassword')"
+          @blur="blurCheck('regPassword', regForm.password, 'password')"
+        />
+        <p v-if="fieldErr.regPassword" class="field-err">{{ fieldErr.regPassword }}</p>
         <input v-model="regForm.nickname" placeholder="昵称（可选）" />
-        <input v-model="regForm.email" placeholder="邮箱（可选，用于验证码登录/找回密码）" />
+        <input
+          v-model="regForm.email"
+          placeholder="邮箱（可选，用于验证码登录/找回密码）"
+          @input="clearErr('regEmail')"
+          @blur="blurCheck('regEmail', regForm.email, 'emailOptional')"
+        />
+        <p v-if="fieldErr.regEmail" class="field-err">{{ fieldErr.regEmail }}</p>
         <button class="primary" @click="doRegister">注 册</button>
       </div>
 
       <!-- 忘记密码 -->
       <div v-else>
-        <input v-model="resetForm.email" placeholder="注册时的邮箱" />
+        <input
+          v-model="resetForm.email"
+          placeholder="注册时的邮箱"
+          @input="clearErr('resetEmail')"
+          @blur="blurCheck('resetEmail', resetForm.email, 'email')"
+        />
+        <p v-if="fieldErr.resetEmail" class="field-err">{{ fieldErr.resetEmail }}</p>
         <div class="captcha-row">
           <input v-model="resetForm.emailCode" placeholder="6 位邮箱验证码" />
           <button class="ghost" :disabled="emailCountdown > 0" @click="sendEmailCode">
             {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
           </button>
         </div>
-        <input v-model="resetForm.newPassword" type="password" placeholder="新密码" />
+        <input
+          v-model="resetForm.newPassword"
+          type="password"
+          placeholder="新密码"
+          @input="clearErr('resetPassword')"
+          @blur="blurCheck('resetPassword', resetForm.newPassword, 'newPassword')"
+        />
+        <p v-if="fieldErr.resetPassword" class="field-err">{{ fieldErr.resetPassword }}</p>
         <button class="primary" @click="doReset">重置密码</button>
       </div>
 
@@ -176,4 +302,6 @@ input {
 .ghost { background: #fff; color: #2f6fed; border: 1px solid #2f6fed; border-radius: 6px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .ok { color: #1fa667; font-size: 13px; margin: 0; }
 .err { color: #d93026; font-size: 13px; margin: 0; }
+/* 失焦校验的行内错误：比输入框上移一点，别把整列撑开 */
+.field-err { color: #d93026; font-size: 12px; margin: -8px 0 0; }
 </style>

@@ -6,8 +6,12 @@ import com.scenic.digitalhuman.common.ErrorCode;
 import com.scenic.digitalhuman.common.Result;
 import com.scenic.digitalhuman.service.QaHotQuestionService;
 import com.scenic.digitalhuman.service.QaService;
+import com.scenic.digitalhuman.service.RecognizeService;
+import com.scenic.digitalhuman.service.TtsService;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +44,31 @@ public class QaController {
 
     private final QaService qaService;
     private final QaHotQuestionService hotQuestionService;
+    private final RecognizeService recognizeService;
+    private final TtsService ttsService;
+
+    /** 追加 D 识景：POST /qa/recognize（游客公开）——multipart 图片 → 多模态识别 → 与景点库对账 */
+    @PostMapping(value = "/recognize", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<Map<String, Object>> recognize(@RequestParam("file") MultipartFile file) {
+        return Result.success(recognizeService.recognize(file));
+    }
+
+    /**
+     * 云端 TTS 播报（第十五周：声音风格真音色）：GET /qa/tts?text=&code=（游客公开）。
+     * 直接回 mp3 二进制（不走 Result 信封——<audio> 标签直接消费）；未配 key 返回 503，
+     * 前端 catch 后降级浏览器本地 speechSynthesis（追加 C 原方案兜底）。
+     */
+    @GetMapping("/tts")
+    public ResponseEntity<byte[]> tts(@RequestParam("text") String text,
+                                      @RequestParam(value = "code", required = false) String code) {
+        byte[] audio = ttsService.synthesize(text, code);
+        if (audio == null) {
+            return ResponseEntity.status(503)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"code\":50300,\"message\":\"TTS 未配置，前端降级本地播报\"}".getBytes());
+        }
+        return ResponseEntity.ok().contentType(MediaType.valueOf("audio/mpeg")).body(audio);
+    }
 
     /** 游客提问（QA-1）：同步返回答案，问答记录异步落库 */
     @com.scenic.digitalhuman.aop.OperationLog(action = "qa:ask", targetType = "qa", targetId = "#p0.sessionId()")

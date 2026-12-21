@@ -7,6 +7,8 @@ import PermView from '../views/PermView.vue'
 import AuditView from '../views/AuditView.vue'
 import ChatView from '../views/ChatView.vue'
 import DashboardView from '../views/DashboardView.vue'
+import ReportView from '../views/ReportView.vue'
+import SearchView from '../views/SearchView.vue'
 import { isLoggedIn, isAdmin } from '../api/auth'
 
 const router = createRouter({
@@ -22,6 +24,12 @@ const router = createRouter({
       path: '/chat',
       name: 'chat',
       component: ChatView,
+    },
+    {
+      // 景点搜索（第十三周任务 B1）：游客公开——老师的场景就是"游客搜景点"，不加守卫
+      path: '/search',
+      name: 'search',
+      component: SearchView,
     },
     {
       path: '/admin',
@@ -52,10 +60,18 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
-      // 数据大屏（第十二周任务二 · 前端位 D）：管理员侧；守卫已统一（RPT-3/4 后端本就是 ADMIN）
+      // 数据大屏（第十三周追加三 RPT-3/4）：仅 ADMIN，接口侧另有 @SaCheckPermission("rpt:view")
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
+      meta: { requiresAdmin: true },
+    },
+    {
+      // 满意度报告页（第十五周追加 B RPT-5~7）：仅 ADMIN，守卫与 /dashboard 同款；
+      // 接口侧建议复用 @SaCheckPermission("rpt:view")（契约见 docs/追加B-满意度报告页-交付说明-第7组.md）
+      path: '/report',
+      name: 'report',
+      component: ReportView,
       meta: { requiresAdmin: true },
     },
   ],

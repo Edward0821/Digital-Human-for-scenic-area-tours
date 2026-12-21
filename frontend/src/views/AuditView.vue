@@ -9,6 +9,12 @@
  * 仅 ADMIN 可用（路由守卫 requiresAdmin + 后端 @SaCheckPermission("log:audit") 双保险）。
  * LOG-2/3 后端是真分页（page/size → total/has_more/list），服务端分页翻页；
  * 与 /perm 的本地分页不同：审计数据持续增长，不能一次全量拉回。
+ *
+ * 第十三周任务 B2：两张日志表改用 Element Plus el-table，列加 sortable（点表头排序，
+ * 老师点名功能），时间列默认倒序；分页统一 el-pagination（组件化标准 B3）。
+ * 第十三周闭环：跨页排序已通——列改 sortable="custom"，@sort-change 把 prop+order
+ * 传给后端（/admin/logs/* 新增 sortBy/order 白名单参数），排序在数据库层生效，
+ * 翻页后顺序保持；本页不再做"当前页 10 条"的本地重排（会和后端排序打架）。
  */
 import { onMounted, ref } from 'vue'
 import { http } from '../api/http'
@@ -25,6 +31,12 @@ function flash(text, success = true) {
 
 function fmtTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 19) : ''
+}
+
+/** el-table @sort-change 的 order → 后端 order 参数；取消排序=回到默认 createdAt 倒序 */
+function toSortState({ prop, order }) {
+  if (!order || !prop) return { sortBy: 'createdAt', order: 'desc' }
+  return { sortBy: prop, order: order === 'ascending' ? 'asc' : 'desc' }
 }
 
 // ---- Tab1 系统日志 ----
@@ -87,12 +99,25 @@ function useServerPager(loader) {
 // ---- Tab2 操作日志 ----
 const opActions = ['qa:ask', 'file:upload', 'like', 'favorite', 'kb:update']
 const opAction = ref('')
+const opSort = ref({ sortBy: 'createdAt', order: 'desc' })
 const opPager = useServerPager(loadOperations)
+
+/** 表头点击 → 更新排序状态并回第一页（跨页排序：后端按白名单列 ORDER BY） */
+function onOpSortChange(payload) {
+  opSort.value = toSortState(payload)
+  opPager.go(1)
+}
 
 async function loadOperations() {
   try {
     const { data: res } = await http.get('/admin/logs/operations', {
-      params: { page: opPager.page.value, size: opPager.size.value, action: opAction.value || undefined },
+      params: {
+        page: opPager.page.value,
+        size: opPager.size.value,
+        action: opAction.value || undefined,
+        sortBy: opSort.value.sortBy,
+        order: opSort.value.order,
+      },
     })
     opPager.apply(res.data)
   } catch (e) {
@@ -102,7 +127,13 @@ async function loadOperations() {
 
 // ---- Tab3 登录日志 ----
 const loginSuccess = ref('') // '' = 全部；'true' 成功；'false' 失败（爆破审计）
+const loginSort = ref({ sortBy: 'createdAt', order: 'desc' })
 const loginPager = useServerPager(loadLogins)
+
+function onLoginSortChange(payload) {
+  loginSort.value = toSortState(payload)
+  loginPager.go(1)
+}
 
 async function loadLogins() {
   try {
@@ -112,6 +143,8 @@ async function loadLogins() {
         size: loginPager.size.value,
         // 契约 success 是布尔参数：'' 全部、'true'/'false' 传布尔
         success: loginSuccess.value === '' ? undefined : loginSuccess.value === 'true',
+        sortBy: loginSort.value.sortBy,
+        order: loginSort.value.order,
       },
     })
     loginPager.apply(res.data)
@@ -172,27 +205,50 @@ onMounted(loadSystem)
         </select>
         <span class="hint">共 {{ opPager.total.value }} 条</span>
       </div>
-      <table>
-        <thead><tr><th>ID</th><th>用户</th><th>操作</th><th>对象</th><th>URI</th><th>IP</th><th>时间</th></tr></thead>
-        <tbody>
-          <tr v-for="r in opPager.list.value" :key="r.id">
-            <td>{{ r.id }}</td>
-            <td>{{ r.username || r.userId }}</td>
-            <td><code>{{ r.action }}</code></td>
-            <td>{{ r.targetType }}{{ r.targetId ? `#${r.targetId}` : '' }}</td>
-            <td class="url">{{ r.method }} {{ r.uri }}</td>
-            <td>{{ r.ip }}</td>
-            <td>{{ fmtTime(r.createdAt) }}</td>
-          </tr>
-          <tr v-if="!opPager.list.value.length && !opPager.loading.value">
-            <td colspan="7" class="empty">暂无操作日志（登录后点个赞/提个问再回来看）</td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- 跨页排序：sortable="custom" + @sort-change 传参后端（数据库层 ORDER BY，翻页不丢） -->
+      <el-table
+        :data="opPager.list.value"
+        border
+        stripe
+        size="small"
+        empty-text="暂无操作日志（登录后点个赞/提个问再回来看）"
+        :default-sort="{ prop: 'createdAt', order: 'descending' }"
+        @sort-change="onOpSortChange"
+      >
+        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
+        <el-table-column label="用户" min-width="110">
+          <template #default="{ row }">{{ row.username || row.userId }}</template>
+        </el-table-column>
+        <el-table-column prop="action" label="操作" min-width="120" sortable="custom">
+          <template #default="{ row }"><code>{{ row.action }}</code></template>
+        </el-table-column>
+        <el-table-column label="对象" min-width="120">
+          <template #default="{ row }">
+            {{ row.targetType }}{{ row.targetId ? `#${row.targetId}` : '' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="URI" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.method }} {{ row.uri }}</template>
+        </el-table-column>
+        <el-table-column prop="ip" label="IP" width="130" sortable="custom" />
+        <el-table-column
+          prop="createdAt"
+          label="时间"
+          width="170"
+          sortable="custom"
+          :formatter="(row) => fmtTime(row.createdAt)"
+        />
+      </el-table>
       <div class="pager">
-        <button :disabled="opPager.page.value <= 1 || opPager.loading.value" @click="opPager.go(opPager.page.value - 1)">上一页</button>
-        <span>第 {{ opPager.page.value }} 页（共 {{ opPager.total.value }} 条）</span>
-        <button :disabled="!opPager.hasMore.value || opPager.loading.value" @click="opPager.go(opPager.page.value + 1)">下一页</button>
+        <el-pagination
+          small
+          background
+          layout="total, prev, pager, next"
+          :total="opPager.total.value"
+          :page-size="opPager.size.value"
+          :current-page="opPager.page.value"
+          @current-change="(p) => opPager.go(p)"
+        />
       </div>
     </section>
 
@@ -207,28 +263,55 @@ onMounted(loadSystem)
         </select>
         <span class="hint">共 {{ loginPager.total.value }} 条</span>
       </div>
-      <table>
-        <thead><tr><th>ID</th><th>用户名</th><th>结果</th><th>失败原因</th><th>登录接口 URI</th><th>IP</th><th>UA</th><th>时间</th></tr></thead>
-        <tbody>
-          <tr v-for="r in loginPager.list.value" :key="r.id">
-            <td>{{ r.id }}</td>
-            <td>{{ r.username || r.userId }}</td>
-            <td><span :class="r.success ? 'tag-ok' : 'tag-bad'">{{ r.success ? '成功' : '失败' }}</span></td>
-            <td>{{ r.failReason || '—' }}</td>
-            <td class="url">{{ r.uri }}</td>
-            <td>{{ r.ip }}</td>
-            <td class="url" :title="r.userAgent">{{ (r.userAgent || '').slice(0, 40) }}</td>
-            <td>{{ fmtTime(r.createdAt) }}</td>
-          </tr>
-          <tr v-if="!loginPager.list.value.length && !loginPager.loading.value">
-            <td colspan="8" class="empty">暂无登录日志（去登录一次，或故意输错密码两次再回来看爆破痕迹）</td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- 跨页排序：同操作日志（sortable="custom" + @sort-change → 后端白名单 ORDER BY） -->
+      <el-table
+        :data="loginPager.list.value"
+        border
+        stripe
+        size="small"
+        empty-text="暂无登录日志（去登录一次，或故意输错密码两次再回来看爆破痕迹）"
+        :default-sort="{ prop: 'createdAt', order: 'descending' }"
+        @sort-change="onLoginSortChange"
+      >
+        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
+        <el-table-column label="用户名" min-width="110">
+          <template #default="{ row }">{{ row.username || row.userId }}</template>
+        </el-table-column>
+        <el-table-column prop="success" label="结果" width="90" sortable="custom">
+          <template #default="{ row }">
+            <el-tag :type="row.success ? 'success' : 'danger'" size="small" effect="light">
+              {{ row.success ? '成功' : '失败' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="失败原因" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.failReason || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="登录接口 URI" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.uri }}</template>
+        </el-table-column>
+        <el-table-column prop="ip" label="IP" width="130" sortable="custom" />
+        <el-table-column label="UA" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">{{ (row.userAgent || '').slice(0, 40) }}</template>
+        </el-table-column>
+        <el-table-column
+          prop="createdAt"
+          label="时间"
+          width="170"
+          sortable="custom"
+          :formatter="(row) => fmtTime(row.createdAt)"
+        />
+      </el-table>
       <div class="pager">
-        <button :disabled="loginPager.page.value <= 1 || loginPager.loading.value" @click="loginPager.go(loginPager.page.value - 1)">上一页</button>
-        <span>第 {{ loginPager.page.value }} 页（共 {{ loginPager.total.value }} 条）</span>
-        <button :disabled="!loginPager.hasMore.value || loginPager.loading.value" @click="loginPager.go(loginPager.page.value + 1)">下一页</button>
+        <el-pagination
+          small
+          background
+          layout="total, prev, pager, next"
+          :total="loginPager.total.value"
+          :page-size="loginPager.size.value"
+          :current-page="loginPager.page.value"
+          @current-change="(p) => loginPager.go(p)"
+        />
       </div>
     </section>
   </div>
@@ -247,10 +330,7 @@ onMounted(loadSystem)
 .form-row input, .form-row select { padding: 8px; border: 1px solid #dbe2ee; border-radius: 6px; }
 .form-row input { min-width: 240px; }
 .form-row button { padding: 8px 16px; background: #2f6fed; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { border: 1px solid #e3e8f0; padding: 6px 10px; text-align: left; }
-th { background: #f0f4fb; }
-.url { font-family: Consolas, monospace; font-size: 12px; color: #556; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 表格样式交给 el-table（B2 起不再手写 table/th/td），此处只留页面级布局 */
 code { background: #f0f4fb; padding: 1px 5px; border-radius: 4px; }
 .hint { color: #8a94a6; font-size: 12px; }
 .hint.empty { text-align: center; padding: 24px 0; }
@@ -265,10 +345,5 @@ code { background: #f0f4fb; padding: 1px 5px; border-radius: 4px; }
 .banner { padding: 8px 14px; border-radius: 6px; font-size: 13px; }
 .banner.ok { background: #e8f7ee; color: #1fa667; }
 .banner.err { background: #fdeceb; color: #d93026; }
-.pager { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: #556; }
-.pager button { padding: 5px 12px; border: 1px solid #dbe2ee; background: #fff; color: #2f6fed; border-radius: 6px; cursor: pointer; }
-.pager button:disabled { opacity: .45; cursor: not-allowed; }
-.tag-ok { color: #1fa667; font-weight: 600; }
-.tag-bad { color: #d93026; font-weight: 600; }
-td.empty { text-align: center; color: #8a94a6; padding: 24px 0; }
+.pager { display: flex; justify-content: flex-end; margin-top: 10px; }
 </style>

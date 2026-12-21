@@ -25,6 +25,7 @@
          web 安全第 24 关——日志里写查询串和 Authorization 等于把 token 落盘留存 -->
     <property name="CONSOLE_PATTERN"
               value="%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] %cyan(%logger{36}) - %msg%n"/>
+    <!-- ★web安全考点：pattern 刻意不含 %queryString / %header{Authorization}——日志里写查询串和 token 等于把凭据落盘留存 -->
     <property name="FILE_PATTERN"
               value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} [%X{traceId:-}] - %msg%n"/>
 
@@ -41,11 +42,11 @@
         <file>${LOG_DIR}/scenic.log</file>
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <!-- %i 是同一天内超过 10MB 后的序号，`.gz` 表示归档即压缩（省磁盘） -->
-            <fileNamePattern>${LOG_DIR}/scenic.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <fileNamePattern>${LOG_DIR}/scenic.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>   <!-- ★考点：.gz 干嘛的？→ 归档即压缩省磁盘；按天切分+单文件超 10MB 再切序号 %i -->
             <maxFileSize>10MB</maxFileSize>
-            <maxHistory>30</maxHistory>
+            <maxHistory>30</maxHistory>   <!-- ★考点：maxHistory？→ 只保留 30 天归档，防日志无限增长 -->
             <!-- 双兜底：即使按天算没超 30 天，总大小到 200MB 也删最老的 -->
-            <totalSizeCap>200MB</totalSizeCap>
+            <totalSizeCap>200MB</totalSizeCap>   <!-- ★高频考点：双兜底是什么？→ maxHistory(按天数) + totalSizeCap(按总大小)，两个维度都限制，防止磁盘被撑爆 -->
         </rollingPolicy>
         <encoder>
             <pattern>${FILE_PATTERN}</pattern>
@@ -54,7 +55,7 @@
     </appender>
 
     <!-- ============ 3. 异步 Appender（包住文件，业务线程不等待磁盘 IO） ============ -->
-    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">   <!-- ★高频考点：为什么用异步 Appender？→ 业务线程只把日志丢进队列就返回，不等慢磁盘 IO，不拖慢接口响应 -->
         <appender-ref ref="FILE"/>
         <!-- 队列满时是否阻塞业务线程：false = 阻塞（不丢日志，课设口径；生产高吞吐可设 true 丢弃） -->
         <neverBlock>false</neverBlock>
@@ -67,7 +68,7 @@
     <!-- ============ 4/5. 业务包独立 logger：DEBUG + additivity=false ============
          additivity=false 是 demo4 核心考点：不让日志再冒泡到 root，
          否则同一条业务日志会在控制台打两遍（业务 logger 一次 + root 一次）。 -->
-    <logger name="com.scenic.digitalhuman" level="DEBUG" additivity="false">
+    <logger name="com.scenic.digitalhuman" level="DEBUG" additivity="false">   <!-- ★高频考点(demo4)：additivity=false 干嘛的？→ 不让日志冒泡到 root，否则同一条业务日志控制台打两遍；业务包 DEBUG、root INFO 是按包隔离 -->
         <appender-ref ref="CONSOLE"/>
         <appender-ref ref="ASYNC_FILE"/>
     </logger>

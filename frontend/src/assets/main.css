@@ -14,3 +14,38 @@ body {
   color: #223;
   background: #eef1f6;
 }
+
+/* ── Element Plus 主题对齐（第十三周任务 B4 页面一致性整改）──────────────────
+   组件库默认主色 #409eff、默认圆角 4px，与全站既有主色 #2f6fed、圆角 6px 不一致，
+   会出现"同类按钮两种蓝"——老师自查清单第 1 条（同类按钮样式全站一致）直接扣档。
+   这里只覆盖 CSS 变量：组件结构与行为不变，改一处全站 el-* 生效。
+   色值来源＝《前端组件化标准-第7组》§6 语义色表。 */
+:root {
+  /* 主色 / 危险 / 成功：与手写页面完全对齐 */
+  --el-color-primary: #2f6fed;
+  --el-color-primary-light-3: #6a97f3;
+  --el-color-primary-light-5: #97b6f7;
+  --el-color-primary-light-7: #c4d5fb;
+  --el-color-primary-light-8: #dae4fc;
+  --el-color-primary-light-9: #ecf1fe;
+  --el-color-primary-dark-2: #295fc9;
+  --el-color-success: #1fa667;
+  --el-color-success-light-9: #e8f7ee;
+  --el-color-danger: #d93026;
+  --el-color-danger-light-9: #fdeceb;
+  --el-color-error: #d93026;
+  --el-color-error-light-9: #fdeceb;
+
+  /* 圆角与字号：对齐标准 §5 字号阶梯（正文 13px）与手写控件圆角 */
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+  --el-font-size-base: 13px;
+
+  /* 文字与边框：复用标准的 3 档灰，不新增灰阶 */
+  --el-text-color-primary: #223;
+  --el-text-color-regular: #6b7a90;
+  --el-text-color-secondary: #8a94a6;
+  --el-border-color: #e3e8f0;
+  --el-border-color-light: #e3e8f0;
+  --el-fill-color-blank: #fff;
+}

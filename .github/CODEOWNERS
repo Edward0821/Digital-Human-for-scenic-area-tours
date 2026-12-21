@@ -1,0 +1,6 @@
+# CODEOWNERS — Review 要求来源（配合 main ruleset：Require review from Code Owners）
+# 规则：所有路径的 PR 必须由 Code Owner（组长）批准才算有效 review；
+#       组员互批不满足合并条件（防止未经 review 抢合并）。
+# 组长本人开的 PR 走 ruleset bypass 名单，无需等待 review，可直接合并。
+
+* @Edward0821

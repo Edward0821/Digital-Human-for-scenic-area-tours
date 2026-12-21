@@ -18,6 +18,12 @@ app:
   upload:
     # 文件落盘根目录：分片 tmp 子目录 + yyyyMM 最终目录
     dir: ./uploads
+  search:
+    # binlog→Kafka→ES 增量同步（第十三周）：伪装从库订阅 scenic_tour.scenic_spot 行事件。
+    # 本机 MySQL 8.0.18 已开 log_bin=ROW，无需改库配置；关掉则退回"手动全量同步"模式
+    sync:
+      binlog-enabled: true
+      server-id: 18401   # 伪装从库 ID，全局唯一（不能与本机 MySQL/其他从库重复）
   kafka:
     # false 时关闭 producer/consumer，QA 记录直接同步落库（JUnit 测试与无 Kafka 环境的降级开关）
     enabled: true
@@ -29,6 +35,46 @@ app:
     hot-ttl-jitter-minutes: 5      # TTL 随机偏移（防大量 key 同时过期 → 缓存雪崩）
     # 演示削峰用：consumer 每条消息处理延时（模拟推理/落库节奏，看队列积压与消化过程；生产置 0）
     consume-delay-ms: 300
+  rag:
+    # RAG 问答管线（第十四周 G3）：语料分片 → Qwen3 嵌入 → Redis 向量检索 → DeepSeek 生成。
+    # api-key 不配（或留空）时自动降级回 QaService 的关键词 STUB——空 key 不挡启动
+    enabled: true
+    # 向量库用 scenic-redis 容器（redis:8.0 自带 RediSearch）；本机 6379 是禅道 Redis 无 search 模块
+    redis:
+      host: localhost
+      port: 6380
+      password: ""          # 容器无密码；配了则 AUTH
+      index: "rag:idx:corpus"
+      prefix: "rag:doc:"
+      dim: 1024             # 必须与 embedding 模型输出维度一致（Qwen3-Embedding-0.6B 默认 1024）
+    top-k: 4                # KNN 召回片段数
+    min-score: 0.35         # 相似度下限（1-距离）：低于此值视为"语料没有"，交给兜底话术
+    embedding:
+      base-url: https://api.siliconflow.cn/v1   # OpenAI 兼容 /embeddings；换百炼改这里
+      api-key: ${RAG_EMBEDDING_API_KEY:}
+      model: Qwen/Qwen3-Embedding-0.6B
+      batch-size: 16       # 批量上限（免费额度限速，失败自动退避重试）
+    llm:
+      base-url: https://api.deepseek.com/v1     # OpenAI 兼容 /chat/completions
+      api-key: ${RAG_LLM_API_KEY:}
+      model: deepseek-chat
+      temperature: 0.3     # 事实型问答低温防编造
+      max-tokens: 512
+      timeout-seconds: 30
+  recognize:
+    # 追加 D 识景：硅基流动多模态（Qwen3-VL，OpenAI 兼容 /chat/completions 传 image_url）
+    # ⚠️ 勿回退 Qwen2.5-VL：平台已下线该模型（HTTP 403 code=30003 "Model disabled"，2026-12-19 实测）
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${RECOGNIZE_API_KEY:}
+    model: Qwen/Qwen3-VL-32B-Instruct
+    timeout-seconds: 30
+  tts:
+    # 第十五周：云端 TTS 播报（CosyVoice2-0.5B，内置音色 anna/claire/diana 等，真实音色差异）
+    # api-key 不配时接口返回 503，前端自动降级浏览器本地 speechSynthesis（追加 C 原方案兜底）
+    base-url: https://api.siliconflow.cn/v1
+    api-key: ${TTS_API_KEY:}
+    model: FunAudioLLM/CosyVoice2-0.5B
+    timeout-seconds: 30
 
 # Sa-Token（第九周鉴权框架）：token 走 Authorization: Bearer 头，会话存 Redis
 # 登出=服务端销毁会话（slide12）；timeout 2h 对应"令牌短时效"
@@ -68,6 +114,9 @@ spring.kafka:
     retries: 3
     properties:
       enable.idempotence: true
+      # broker 不可达时 send 最长阻塞 3 秒（默认 60s）：QA 链路快速降级落库、
+      # TRK-1 埋点快速静默返回 202——"失败不阻塞游客响应"必须有界，否则形同虚设
+      max.block.ms: 3000
   consumer:
     group-id: scenic-qa-record-writer
     auto-offset-reset: earliest
