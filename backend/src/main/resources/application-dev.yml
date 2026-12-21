@@ -103,6 +103,10 @@ spring.servlet.multipart:
   max-file-size: 10MB
   max-request-size: 12MB
 
+# 识景传图（部署实测 12-21）：Tomcat 连接器 max-http-form-post-size 默认 2MB，
+# 先于 multipart 限制生效——3MB+ 图片直接被拒（小图能识别、大图全挂的症状）
+server.tomcat.max-http-form-post-size: 20MB
+
 # Kafka（第十周作业题3）：QA 问答记录异步落库削峰；本地容器 deploy/docker-compose.kafka.yml（KRaft 单机）
 spring.kafka:
   bootstrap-servers: localhost:9092
