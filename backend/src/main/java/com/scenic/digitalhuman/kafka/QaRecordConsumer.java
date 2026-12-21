@@ -2,7 +2,7 @@ package com.scenic.digitalhuman.kafka;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.scenic.digitalhuman.chat.ChatSessionRegistry;
+import com.scenic.digitalhuman.chat.ChatAnswerBroadcaster;
 import com.scenic.digitalhuman.entity.QaRecord;
 import com.scenic.digitalhuman.mapper.QaRecordMapper;
 import com.scenic.digitalhuman.service.QaHotQuestionService;
@@ -45,7 +45,7 @@ public class QaRecordConsumer {
     private final ObjectMapper objectMapper;
     private final QaRecordMapper qaRecordMapper;
     private final StringRedisTemplate redis;
-    private final ChatSessionRegistry chatSessionRegistry;
+    private final ChatAnswerBroadcaster chatAnswerBroadcaster;
     private final QaHotQuestionService hotQuestionService;
 
     /** 每条消息处理延时（模拟推理/落库节奏，演示队列积压与消化；生产置 0） */
@@ -113,8 +113,9 @@ public class QaRecordConsumer {
             // 第十一周：落库成功后推 answer 帧。QA-2 评价闭环（部署实测 12-21 补）：
             // 帧里带 recordId，前端凭它调 POST /qa/records/{id}/feedback 打好评/差评
             // ——此前帧里没有 recordId，前端无处挂评价按钮，满意度报告页永远无数据。
-            // 只推 WS 通道来的消息（seq != null；HTTP 旧链路消息无 seq，且本就没有 WS 会话）。
-            // 推送失败仅记日志、不重试、不影响 offset 提交——sync 补拉兜底（PPT P12 推是加速拉是兜底）。
+            // 推送走 Redis 广播（部署实测 12-21 修）：双实例下 WS 会话与 Kafka 消费者
+            // 常不在同一实例，直推本机注册表必"推送未达"——广播后谁持有会话谁推。
+            // 推送丢失不重试、不影响 offset 提交——sync 补拉兜底（PPT P12 推是加速拉是兜底）。
             if (record.getSeq() != null) {
                 String answerFrame = objectMapper.writeValueAsString(Map.of(
                         "type", "answer",
@@ -123,11 +124,7 @@ public class QaRecordConsumer {
                         "question", record.getQuestion(),
                         "answer", record.getAnswer(),
                         "latencyMs", record.getLatencyMs()));
-                boolean pushed = chatSessionRegistry.push(record.getSessionId(), answerFrame);
-                if (!pushed) {
-                    log.info("[QA落库] answer 推送未达（会话不在线/发送失败，sync 兜底）：sessionId={} seq={}",
-                            record.getSessionId(), record.getSeq());
-                }
+                chatAnswerBroadcaster.broadcast(record.getSessionId(), answerFrame);
             }
 
             // QA-4 写侧（第十二周）：落库成功后按问题文本 ZINCRBY 本周热门榜。
