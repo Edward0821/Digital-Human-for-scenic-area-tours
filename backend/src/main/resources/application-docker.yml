@@ -12,6 +12,32 @@ spring:
       host: scenic-redis
       port: 6379
       database: 0
+  # Kafka：容器内走 INTERNAL 监听器（KAFKA_ADVERTISED_LISTENERS 的 scenic-kafka:29092），
+  # 后端容器已并入 kafka 网络；宿主机走 localhost:9092（dev 口径）。
+  # ⚠️ producer/consumer/listener 三段必须与 dev 完全一致——缺 listener.ack-mode: manual
+  # 时 QaRecordConsumer 的 Acknowledgment 参数注入失败，消费者崩溃重试，
+  # qa_record 永远落不了库 → WS answer 帧永远推不出（部署实测 12-21 实锤："实时聊天没有回复"）
+  kafka:
+    bootstrap-servers: scenic-kafka:29092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # 可靠性三件套（分享组口径）：全副本确认 + 失败重试 + 幂等生产者（防重试导致的重复消息）
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        # broker 不可达时 send 最长阻塞 3 秒：QA 链路快速降级落库、埋点快速静默返回
+        max.block.ms: 3000
+    consumer:
+      group-id: scenic-qa-record-writer
+      auto-offset-reset: earliest
+      # 手动提交 offset：业务处理成功才提交，进程崩溃重启后从上次进度续传（不丢消息）
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual
 
 # 第十五周卡 C-2 负载均衡演示：开启 Tomcat access log——
 # 双实例部署时 `docker logs scenic-backend` / `scenic-backend2` 各接一半请求，答辩画面直接可指
@@ -26,8 +52,41 @@ server:
       pattern: '%h "%r" %s %Dms'
 
 # 云能力密钥（第十五周）：容器环境走环境变量注入——识景 Qwen3-VL / TTS CosyVoice2，
-# 不配则对应功能降级（识景返回明确错误、TTS 前端降级本地播报），主链路问答不受影响
+# 不配则对应功能降级（识景返回明确错误、TTS 前端降级本地播报），主链路问答不受影响。
+# 其余 app.* 段与 application-dev.yml 口径对齐（干净实测 12-21：此前 docker profile
+# 缺 rag/es-url/sa-token 等段，全部静默回落 dev 默认值——dev 默认是宿主机视角，容器必炸）
 app:
+  # 全文搜索 ES：容器内必须指容器名（localhost 是后端自己）
+  search:
+    es-url: http://scenic-es:9200
+    sync:
+      # 容器 mysql:8.0 官方镜像默认不开 log_bin——binlog 增量同步降级为手动全量
+      # 同步（答辩演示口径：POST /api/v1/admin/search/sync 触发）
+      binlog-enabled: false
+  # 埋点/问答消息队列：后端容器已并入 kafka 网络（见 docker-compose.yml networks），
+  # 走 INTERNAL 监听器 scenic-kafka:29092；宿主机走 localhost:9092（dev 口径）
+  kafka:
+    enabled: true
+  qa:
+    consume-delay-ms: 300   # 演示削峰用：consumer 每条消息处理延时，生产置 0
+  # RAG 管线：向量库在容器 Redis（8.0 自带 RediSearch），dev 默认 localhost:6380 容器里不通
+  rag:
+    redis:
+      host: scenic-redis
+      port: 6379
+    embedding:
+      base-url: https://api.siliconflow.cn/v1
+      api-key: ${RAG_EMBEDDING_API_KEY:}
+      model: Qwen/Qwen3-Embedding-0.6B
+    llm:
+      # 生成端点也走硅基流动（部署实测 12-21：组里只有硅基流动一把 key，
+      # api.deepseek.com 需要 DeepSeek 官方 key，401 authentication_error）
+      base-url: https://api.siliconflow.cn/v1
+      api-key: ${RAG_LLM_API_KEY:}
+      model: deepseek-ai/DeepSeek-V3
+      temperature: 0.3
+      max-tokens: 512
+      timeout-seconds: 30
   recognize:
     base-url: https://api.siliconflow.cn/v1
     api-key: ${RECOGNIZE_API_KEY:}
@@ -38,3 +97,16 @@ app:
     api-key: ${TTS_API_KEY:}
     model: FunAudioLLM/CosyVoice2-0.5B
     timeout-seconds: 30
+
+# Sa-Token（干净实测 12-21 实锤的坑）：docker profile 此前缺这一段，
+# Sa-Token 回落默认 token-name=satoken，而前端发的是 Authorization: Bearer <token>
+# ——部署栈上所有登录必 10004。口径与 application-dev.yml 完全一致
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 7200 # 2h 短时效；过期后前端用 refresh token（7d）静默续期
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-log: false

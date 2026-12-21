@@ -13,6 +13,8 @@ services:
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes:
       - ../mysql/init:/docker-entrypoint-initdb.d:ro
+      # 客户端 utf8mb4 配置：保证首启自动 init 中文不入库双重编码（见 mysql/conf/charset-client.cnf）
+      - ../mysql/conf:/etc/mysql/conf.d:ro
       - scenic-mysql-data:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
@@ -46,11 +48,20 @@ services:
     container_name: scenic-backend
     environment:
       MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD}
+      # 云能力 env（不配则对应功能降级，主链路不受影响）：RAG 向量化/生成、识景、云 TTS
+      RAG_EMBEDDING_API_KEY: ${RAG_EMBEDDING_API_KEY:-}
+      RAG_LLM_API_KEY: ${RAG_LLM_API_KEY:-}
+      RECOGNIZE_API_KEY: ${RECOGNIZE_API_KEY:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
     depends_on:
       scenic-mysql:
         condition: service_healthy
       scenic-redis:
         condition: service_healthy
+    # 并入 kafka 网络（干净实测 12-21）：app.kafka.enabled=true 后埋点/问答走 INTERNAL 监听器
+    networks:
+      - default
+      - kafka
     # 不对外暴露端口：所有流量经 scenic-web 反代（对应"系统稳定/安全"的非功能需求）
 
   # 第十五周卡 C-2：第二后端实例——Nginx upstream 轮询的两个目标之一
@@ -63,11 +74,19 @@ services:
     container_name: scenic-backend2
     environment:
       MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD}
+      # 与 scenic-backend 完全一致（负载均衡双实例同构）
+      RAG_EMBEDDING_API_KEY: ${RAG_EMBEDDING_API_KEY:-}
+      RAG_LLM_API_KEY: ${RAG_LLM_API_KEY:-}
+      RECOGNIZE_API_KEY: ${RECOGNIZE_API_KEY:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
     depends_on:
       scenic-mysql:
         condition: service_healthy
       scenic-redis:
         condition: service_healthy
+    networks:
+      - default
+      - kafka
 
   scenic-web:
     build:
@@ -81,3 +100,9 @@ services:
 
 volumes:
   scenic-mysql-data:
+
+# kafka 网络由 docker-compose.kafka.yml 创建（start-all 先起 Kafka 再起主栈，网络已存在）
+networks:
+  kafka:
+    name: digital-human-kafka_default
+    external: true

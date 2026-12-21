@@ -1,3 +1,7 @@
+-- 首启自动 init 会话字符集（踩坑 #5b）：docker-entrypoint 的 mysql 客户端默认 latin1，
+-- UTF-8 脚本经 latin1 连接写 utf8mb4 库会双重编码；SET NAMES 在本文件会话内生效，Windows/Linux 通吃
+SET NAMES utf8mb4;
+
 -- =============================================================
 -- 第 7 组 · 04 RBAC 权限表（第九周任务增量）
 -- 内容：权限资源表 + 角色-权限关联表 + sys_user 补 email 列 + 种子数据

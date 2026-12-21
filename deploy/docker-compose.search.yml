@@ -53,3 +53,10 @@ services:
 
 volumes:
   scenic-es-data:
+
+# 并入主栈网络（干净实测 12-21 修复）：后端容器直连 scenic-es:9200，
+# 不再依赖宿主机端口映射。主栈（docker-compose.yml）先起，本网络才存在
+networks:
+  default:
+    name: digital-human_default
+    external: true

@@ -189,20 +189,25 @@ public class QaService {
         return stubAnswer(question);
     }
 
-    /** 关键词规则 STUB（原打样逻辑保留作降级预案）：验证高并发链路时代的答案生成 */
+    /**
+     * 关键词规则 STUB（原打样逻辑保留作降级预案）：验证高并发链路时代的答案生成。
+     * 文案与语料库（rag/chunks.json 56 片）事实对齐——部署实测 12-21 修正：
+     * 原模板含"地铁 3 号线/索道观景台"等非乐山大佛设施（打样期通用模板残留），
+     * RAG 降级时会被游客打出差评，答辩演示口径必须真实
+     */
     private String stubAnswer(String question) {
         String q = question.trim().toLowerCase();
         if (q.contains("门票") || q.contains("票价") || q.contains("多少钱")) {
-            return "成人票 80 元，学生/老人半价 40 元，1.2 米以下儿童免票。您可以在景区官方小程序或入口售票处购买。";
+            return "乐山大佛游山门票全价 80 元/张，半价 40 元（依据川发改价格〔2018〕406 号文件）；80 元游山票包含乐山大佛、乌尤寺、麻浩崖墓三处景点，1.2 米以下儿童免票。可在景区官方小程序或售票处购买。";
         }
         if (q.contains("时间") || q.contains("营业") || q.contains("开门") || q.contains("几点")) {
-            return "景区开放时间为每天 8:00-17:30，17:00 停止入园；节假日延长至 18:00。";
+            return "游山开放时间按季节两档：4 月 1 日至 10 月 7 日为 7:30-18:30，10 月 8 日至次年 3 月 31 日为 8:00-17:30；游江游船 8:00-18:30 约每 30 分钟一班，受水位天气影响可能调整。";
         }
         if (q.contains("交通") || q.contains("怎么去") || q.contains("公交") || q.contains("地铁")) {
-            return "可乘坐地铁 3 号线至景区站 B 口出站步行 5 分钟，或乘公交 12/45/102 路直达景区南门；自驾请导航至景区南停车场。";
+            return "可乘高铁至乐山站，换乘 3 路或 K1 路公交直达景区；市区乘 13/302 路到南游客中心、4/201 路到北游客中心；自驾请导航至景区游客中心停车场（节假日周边道路有交通管制）。";
         }
         if (q.contains("推荐") || q.contains("路线") || q.contains("游玩") || q.contains("攻略")) {
-            return "经典半日游路线：南门入口 → 观湖步道 → 古寺文化区 → 索道观景台 → 特色美食街，全程约 4 小时。带老人小孩建议乘坐园区观光车。";
+            return "经典游线：北门登山 → 九曲栈道近观大佛 → 凌云寺 → 麻浩崖墓 → 乌尤寺；体力有限或带老人小孩可选游江航线，在江上观大佛全貌，游船约每 30 分钟一班。";
         }
         if (q.contains("厕所") || q.contains("洗手间") || q.contains("卫生间")) {
             return "最近的无障碍卫生间在游客中心东侧 50 米处；园区内每 200 米设有指示牌。";
@@ -238,9 +243,13 @@ public class QaService {
         long lastSeq = afterSeq;
         for (QaRecord r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
+            // QA-2 评价闭环（部署实测 12-21 补）：补拉也带 id/satisfaction，
+            // 前端对补拉到达的历史消息同样渲染评价按钮/已评价态
+            m.put("id", r.getId());
             m.put("seq", r.getSeq());
             m.put("question", r.getQuestion());
             m.put("answer", r.getAnswer());
+            m.put("satisfaction", r.getSatisfaction());
             m.put("latencyMs", r.getLatencyMs());
             messages.add(m);
             if (r.getSeq() != null && r.getSeq() > lastSeq) {
