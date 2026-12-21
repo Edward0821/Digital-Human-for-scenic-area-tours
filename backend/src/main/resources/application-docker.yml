@@ -13,9 +13,31 @@ spring:
       port: 6379
       database: 0
   # Kafka：容器内走 INTERNAL 监听器（KAFKA_ADVERTISED_LISTENERS 的 scenic-kafka:29092），
-  # 后端容器已并入 kafka 网络；宿主机走 localhost:9092（dev 口径）
+  # 后端容器已并入 kafka 网络；宿主机走 localhost:9092（dev 口径）。
+  # ⚠️ producer/consumer/listener 三段必须与 dev 完全一致——缺 listener.ack-mode: manual
+  # 时 QaRecordConsumer 的 Acknowledgment 参数注入失败，消费者崩溃重试，
+  # qa_record 永远落不了库 → WS answer 帧永远推不出（部署实测 12-21 实锤："实时聊天没有回复"）
   kafka:
     bootstrap-servers: scenic-kafka:29092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # 可靠性三件套（分享组口径）：全副本确认 + 失败重试 + 幂等生产者（防重试导致的重复消息）
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        # broker 不可达时 send 最长阻塞 3 秒：QA 链路快速降级落库、埋点快速静默返回
+        max.block.ms: 3000
+    consumer:
+      group-id: scenic-qa-record-writer
+      auto-offset-reset: earliest
+      # 手动提交 offset：业务处理成功才提交，进程崩溃重启后从上次进度续传（不丢消息）
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual
 
 # 第十五周卡 C-2 负载均衡演示：开启 Tomcat access log——
 # 双实例部署时 `docker logs scenic-backend` / `scenic-backend2` 各接一半请求，答辩画面直接可指
