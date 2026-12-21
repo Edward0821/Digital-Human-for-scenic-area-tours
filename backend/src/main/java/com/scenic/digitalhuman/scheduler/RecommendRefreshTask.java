@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -53,8 +54,10 @@ public class RecommendRefreshTask {
             int removed = 0;
             for (String key : keys) {
                 Long ttl = redis.getExpire(key);
-                String value = redis.opsForValue().get(key);
-                if (value == null || value.isBlank() || "{}".equals(value)) {
+                // Flink TrackProfileJob 写的是 Redis Hash（口径同 RecommendService.opsForHash），
+                // 此前按 String 读——画像一旦写入每 10 分钟必抛 WRONGTYPE（实测 12-21 修复）
+                Map<Object, Object> profile = redis.opsForHash().entries(key);
+                if (profile.isEmpty()) {
                     redis.delete(key);
                     removed++;
                 } else if (ttl != null && ttl >= 0 && ttl < refreshThresholdSeconds) {
