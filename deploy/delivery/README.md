@@ -2,7 +2,9 @@
 
 > 目标：**新同学在干净环境 30 分钟起全套**（安装部署文档 v0.9 验收线的落地版）。
 > 交付物 = 自建镜像 tar（export-images.sh 产物）+ 本目录脚本 + 仓库本身。
-> 适用：Docker Desktop for Windows（Git Bash 执行脚本）/ macOS / Linux。
+> 适用：Docker Desktop for Windows / macOS / Linux。
+> Windows 一键脚本二选一：`start-all.sh`（需 Git Bash）或 `start-all.ps1`（纯净 Windows，
+> 右键"使用 PowerShell 运行"，或 `powershell -ExecutionPolicy Bypass -File start-all.ps1`）。
 
 ## 交付包内容清单
 
@@ -46,7 +48,9 @@ cd deploy/delivery && bash start-all.sh
 curl -X POST -H "Authorization: Bearer <token>" http://localhost/api/v1/admin/search/sync
 curl http://localhost:9200/scenic_spot/_count      # 期望 count=24
 ```
-> 说明：MySQL 8.0 容器默认 binlog ROW 已开——之后景点的增改会由 binlog→Kafka→ES 增量同步自动跟进，全量同步只需首启做一次。
+> 说明：mysql:8.0 官方镜像默认**不开** binlog——部署栈的增量同步已按此口径关闭（app.search.sync.binlog-enabled=false），
+> ES 数据靠本步的全量同步灌入；后续景点增改后重跑一次 sync 即可（幂等覆盖）。
+> 全量同步只需首启做一次；若答辩机网络瞬断导致回答变"模板味"，说明 RAG embedding 降级了，重试即可。
 
 **第 6 步（5 分钟）**：三个答辩演示点
 1. **负载均衡**：F12 → Network 多刷首页 → `/api` 响应头 `X-Upstream-Addr` 在 `scenic-backend:8080` 与 `scenic-backend2:8080` 间轮换；或 `docker logs scenic-backend` / `docker logs scenic-backend2` 各接一半 access log
