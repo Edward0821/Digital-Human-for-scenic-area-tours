@@ -95,7 +95,9 @@ public class QaHotQuestionService {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("rank", rank++);
             row.put("question", tuple.getValue());
-            row.put("count", tuple.getScore() == null ? 0L : tuple.getScore().longValue());
+            // S2259：提取局部变量，避免三元表达式中重复调用可能返回 null 的 getter
+            var score = tuple.getScore();
+            row.put("count", score == null ? 0L : score.longValue());
             list.add(row);
         }
         return list;

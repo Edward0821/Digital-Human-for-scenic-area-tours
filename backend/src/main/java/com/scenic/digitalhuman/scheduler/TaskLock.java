@@ -27,13 +27,13 @@ public class TaskLock {
      * @param name 任务名（唯一）
      * @param ttlSeconds 锁过期秒数，必须大于任务最长执行时间
      */
-    public boolean tryLock(String name, long ttlSeconds) {
+    public boolean tryLock(String name, long ttlSeconds) {   // ★高频考点Q10：多实例会不会重复跑？→ 不会，SETNX 抢锁，抢到才执行
         return Boolean.TRUE.equals(redis.opsForValue()
-                .setIfAbsent(PREFIX + name, "1", Duration.ofSeconds(ttlSeconds)));
+                .setIfAbsent(PREFIX + name, "1", Duration.ofSeconds(ttlSeconds)));   // ★考点：TTL 干嘛的？→ 进程崩在锁持有期间，锁自动过期，不会永久卡死下一次触发
     }
 
     /** 释放锁：只在业务成功后调用；异常时不释放也可（TTL 兜底），但正常流程及时释放更稳 */
     public void unlock(String name) {
-        redis.delete(PREFIX + name);
+        redis.delete(PREFIX + name);   // ★加分点（答辩可主动提）：这里直接 delete 不校验 value，有竞态风险——A 的锁超时后被 B 抢到，A 干完会误删 B 的锁；生产应改 Lua CAS（比对 value 相同才删）
     }
 }

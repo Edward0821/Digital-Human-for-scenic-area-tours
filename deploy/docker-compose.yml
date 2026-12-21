@@ -25,13 +25,19 @@ services:
       - "127.0.0.1:3308:3306"
 
   scenic-redis:
-    image: redis:7-alpine
+    # Redis 8 开源版原生内置 RediSearch 向量引擎（G1 spike 定案，RAG 用）；
+    # 走 DaoCloud 镜像源（docker.io 直连被墙）。协议兼容 7，Sa-Token 键不受影响
+    image: docker.m.daocloud.io/library/redis:8.0
     container_name: scenic-redis
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 12
+    # 仅回环绑定：本机开发连它（RAG FT.SEARCH 要 RediSearch 模块，禅道自带 6.2 没有）；
+    # 6380 避开本机 6379（禅道 Redis 占用）。容器间互访仍走 service name scenic-redis:6379
+    ports:
+      - "127.0.0.1:6380:6379"
 
   scenic-backend:
     build:
@@ -46,6 +52,22 @@ services:
       scenic-redis:
         condition: service_healthy
     # 不对外暴露端口：所有流量经 scenic-web 反代（对应"系统稳定/安全"的非功能需求）
+
+  # 第十五周卡 C-2：第二后端实例——Nginx upstream 轮询的两个目标之一
+  # 演示"负载均衡两实例日志各接一半"：docker logs scenic-backend / scenic-backend2
+  # （docker profile 已开 Tomcat access log，每条请求都落实例自己的日志）
+  scenic-backend2:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: scenic-backend2
+    environment:
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD}
+    depends_on:
+      scenic-mysql:
+        condition: service_healthy
+      scenic-redis:
+        condition: service_healthy
 
   scenic-web:
     build:

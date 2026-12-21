@@ -21,6 +21,9 @@
         <java.version>21</java.version>
         <mybatis-plus.version>3.5.12</mybatis-plus.version>
         <sa-token.version>1.39.0</sa-token.version>
+        <!-- Mockito 5.18+ 才支持 Java 25 运行时（Diffblue Cover 用 IDE 自带 JBR 25 生成测试，
+             5.17.0 的 inline Byte Buddy mock maker 初始化失败 E104）；5.20 在 Diffblue 兼容矩阵内 -->
+        <mockito.version>5.20.0</mockito.version>
     </properties>
 
     <dependencies>
@@ -73,11 +76,32 @@
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
         </dependency>
+        <!-- binlog 客户端（第十三周：binlog→Kafka→ES 增量同步）：伪装成 MySQL 从库订阅
+             ROW 格式 binlog（本机 MySQL 8.0.18 已开 log_bin=ROW），解析 scenic_spot 行事件
+             发 Kafka。shyiko 经典实现零传递依赖，不用 canal/debezium（Docker 镜像非
+             library 命名空间，DaoCloud 镜像源拉不动） -->
+        <dependency>
+            <groupId>com.github.shyiko</groupId>
+            <artifactId>mysql-binlog-connector-java</artifactId>
+            <version>0.21.0</version>
+        </dependency>
         <!-- 实时聊天（第十一周）：WebSocket 全双工长连接，游客与数字人实时对话 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
+        <!-- RAG 向量检索（第十四周 G3）：Spring Data Redis（Lettuce）没有 RediSearch 原生 API，
+             向量索引（FT.CREATE HNSW）与 KNN 检索（FT.SEARCH）走 Jedis sendCommand 原生命令。
+             版本由 Spring Boot BOM 管理，与 spring-boot-starter-data-redis 共存（Letuce 管会话/缓存，
+             Jedis 只管 search 命令，互不干扰） -->
+        <dependency>
+            <groupId>redis.clients</groupId>
+            <artifactId>jedis</artifactId>
+        </dependency>
+        <!-- ES 全文搜索（第十三周）：不用 elasticsearch-java 官方客户端——其传递依赖在国内
+             镜像（alimaven）下载失败/构件残缺（8.15.0 缺 transport.restclient 实现类）。
+             改用 Spring 6.1 自带 RestClient 直调 ES REST API（9200），DSL JSON 直译自
+             Kibana 演示脚本，答辩可直接对着请求体讲倒排检索原理。IK 分词由 scenic-es 镜像自带 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
@@ -93,6 +117,15 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- 卡 A-4：yml 敏感配置加密（jasypt）——application-local.yml 的 DB 密码用 ENC() 存储，
+             启动时解密；盐钥走环境变量 JASYPT_ENCRYPTOR_PASSWORD，不入库。
+             注：jasypt-spring-boot 3.0.5 的自动装配走 spring.factories，Spring Boot 3 不再读取，
+             需在主类手动挂 @EnableEncryptableProperties 激活。 -->
+        <dependency>
+            <groupId>com.github.ulisesbocchio</groupId>
+            <artifactId>jasypt-spring-boot-starter</artifactId>
+            <version>3.0.5</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -103,10 +136,33 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Diffblue Cover AI 生成单测（卡 F）：生成的用例引用其注解；provided 不入运行时 -->
+        <dependency>
+            <groupId>com.diffblue.cover</groupId>
+            <artifactId>cover-annotations</artifactId>
+            <version>1.9.0</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- JDK 21+（23 起默认关闭隐式注解处理）：必须显式声明 Lombok 处理器，
+                         否则 IDEA 外的 mvn/CI 编译全量报"找不到符号"（setter/getter/log 全没有） -->
+                    <proc>full</proc>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>1.18.38</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
@@ -117,6 +173,16 @@
                             <artifactId>lombok</artifactId>
                         </exclude>
                     </excludes>
+                </configuration>
+            </plugin>
+            <!-- 卡 B-1 / JDK24：Mockito inline mock maker 需要 agent——JDK 21+ 默认禁止动态挂载，
+                 surefire 显式 -javaagent 预挂载（同时支持静态 mock mockStatic）；删除需谨慎：
+                 subclass maker 不支持 mockStatic（AuthServiceTest 会挂） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/5.20.0/mockito-core-5.20.0.jar -XX:+EnableDynamicAgentLoading</argLine>
                 </configuration>
             </plugin>
         </plugins>

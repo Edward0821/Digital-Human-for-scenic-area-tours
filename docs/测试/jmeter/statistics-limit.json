@@ -1,0 +1,34 @@
+{
+  "POST /api/v1/qa-经网关8090" : {
+    "transaction" : "POST /api/v1/qa-经网关8090",
+    "sampleCount" : 1303039,
+    "errorCount" : 1302719,
+    "errorPct" : 99.97544,
+    "meanResTime" : 0.42857044186705207,
+    "medianResTime" : 0.0,
+    "minResTime" : 0.0,
+    "maxResTime" : 87.0,
+    "pct1ResTime" : 1.0,
+    "pct2ResTime" : 1.0,
+    "pct3ResTime" : 1.0,
+    "throughput" : 43531.85447499416,
+    "receivedKBytesPerSec" : 15900.538318129238,
+    "sentKBytesPerSec" : 11161.140153112785
+  },
+  "Total" : {
+    "transaction" : "Total",
+    "sampleCount" : 1303039,
+    "errorCount" : 1302719,
+    "errorPct" : 99.97544,
+    "meanResTime" : 0.42857044186705207,
+    "medianResTime" : 0.0,
+    "minResTime" : 0.0,
+    "maxResTime" : 87.0,
+    "pct1ResTime" : 1.0,
+    "pct2ResTime" : 1.0,
+    "pct3ResTime" : 1.0,
+    "throughput" : 43531.85447499416,
+    "receivedKBytesPerSec" : 15900.538318129238,
+    "sentKBytesPerSec" : 11161.140153112785
+  }
+}

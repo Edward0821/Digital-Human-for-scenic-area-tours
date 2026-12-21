@@ -3,9 +3,13 @@ package com.scenic.digitalhuman.chat;
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scenic.digitalhuman.mapper.QaRecordMapper;
+import com.scenic.digitalhuman.service.OperationLogRecorder;
 import com.scenic.digitalhuman.service.QaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import java.util.Set;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MultiValueMap;
@@ -56,8 +60,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private final ChatSessionRegistry registry;
     private final QaService qaService;
+    private final QaRecordMapper qaRecordMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
+    private final OperationLogRecorder operationLogRecorder;
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -132,6 +138,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        // 追加C 语音全链 G4：interactionType 可选透传（VOICE/TEXT/IMAGE），与 QaController 同一套枚举校验；
+        // 缺省/非法值一律按 TEXT 兜底——旧客户端（不带该字段）行为完全不变
+        String interactionType = node.path("interactionType").asText("");
+        interactionType = interactionType.isBlank() ? "TEXT" : interactionType.trim().toUpperCase();
+        if (!Set.of("VOICE", "TEXT", "IMAGE").contains(interactionType)) {
+            interactionType = "TEXT";
+        }
+
         // 幂等第一层（PPT P10）：clientId 占坑，客户端重发同一条直接忽略
         Boolean first = redis.opsForValue().setIfAbsent(CLIENTID_PREFIX + clientId, "1", CLIENTID_TTL);
         if (!Boolean.TRUE.equals(first)) {
@@ -139,12 +153,29 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        // 服务端发号（PPT P11）：INCR 原子自增，会话内严格递增
-        long seq = redis.opsForValue().increment(SEQ_PREFIX + sessionId);
+        // ★考点：WS 握手后没有 HTTP RequestContextHolder，@OperationLog 切面拦不到 handler 方法，
+        //   所以在这里手埋一条 qa:ask 操作日志，和 HTTP /api/v1/qa 共用同一个落库出口。
+        //   uri 从 session 握手地址取、IP 从远端地址取、身份用建连时解析的 userId（游客为 null）。
+        // S2259：提取局部变量，避免三元表达式中重复调用可能返回 null 的 getter
+        var handshakeUri = session.getUri();
+        operationLogRecorder.recordWs("qa:ask", "qa", sessionId, userId,
+                handshakeUri == null ? "/ws/qa" : handshakeUri.getPath(), clientIp(session));
+
+        // 服务端发号（PPT P11）：INCR 原子自增，会话内严格递增。
+        // 防发号器倒退：Redis 重启会丢计数器（实测 seq 从 9 回退到 1，新消息被前端
+        // "seq <= 游标"当旧消息丢弃，页面假死）。键不存在时先用库里 MAX(seq) 初始化，
+        // 保证 seq 永远大于历史最大值——宁可多查一次库，不能让序号倒退。
+        String seqKey = SEQ_PREFIX + sessionId;
+        if (Boolean.FALSE.equals(redis.hasKey(seqKey))) {
+            long dbMax = qaRecordMapper.selectMaxSeq(sessionId);
+            redis.opsForValue().setIfAbsent(seqKey, String.valueOf(dbMax));
+            log.info("[WS聊天] 发号器初始化（Redis 无此键，取自数据库）：sessionId={} dbMax={}", sessionId, dbMax);
+        }
+        long seq = redis.opsForValue().increment(seqKey);
 
         try {
             // 复用答案生成 + Kafka 落库链路；answer 帧由 consumer 落库后推送
-            qaService.answerViaChat(sessionId, userId, text, clientId, seq);
+            qaService.answerViaChat(sessionId, userId, text, clientId, seq, interactionType);
         } catch (Exception e) {
             // 入队失败：释放幂等键，客户端稍后重发同一条 clientId 才能再走一遍（否则消息永久丢失）
             redis.delete(CLIENTID_PREFIX + clientId);
@@ -189,6 +220,22 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private void renewOnline(String sessionId) {
         if (sessionId != null) {
             redis.opsForValue().set(ONLINE_PREFIX + sessionId, ONLINE_VALUE, ONLINE_TTL);
+        }
+    }
+
+    /** 客户端 IP：X-Forwarded-For 首段优先（兼容反代），其次远端地址 */
+    private String clientIp(WebSocketSession session) {
+        try {
+            var headers = session.getHandshakeHeaders();
+            String xff = headers.getFirst("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                return xff.split(",")[0].trim();
+            }
+            // S2259：提取局部变量，避免三元表达式中重复调用可能返回 null 的 getter
+            var remote = session.getRemoteAddress();
+            return remote == null ? null : remote.getAddress().getHostAddress();
+        } catch (Exception e) {
+            return null;
         }
     }
 
