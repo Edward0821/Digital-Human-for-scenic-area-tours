@@ -2,6 +2,7 @@ package com.scenic.digitalhuman.kafka;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scenic.digitalhuman.chat.ChatAnswerBroadcaster;
 import com.scenic.digitalhuman.chat.ChatSessionRegistry;
 import com.scenic.digitalhuman.entity.QaRecord;
 import com.scenic.digitalhuman.mapper.QaRecordMapper;
@@ -46,6 +47,7 @@ public class QaRecordConsumer {
     private final QaRecordMapper qaRecordMapper;
     private final StringRedisTemplate redis;
     private final ChatSessionRegistry chatSessionRegistry;
+    private final ChatAnswerBroadcaster chatAnswerBroadcaster;
     private final QaHotQuestionService hotQuestionService;
 
     /** 每条消息处理延时（模拟推理/落库节奏，演示队列积压与消化；生产置 0） */
@@ -125,7 +127,11 @@ public class QaRecordConsumer {
                         "latencyMs", record.getLatencyMs()));
                 boolean pushed = chatSessionRegistry.push(record.getSessionId(), answerFrame);
                 if (!pushed) {
-                    log.info("[QA落库] answer 推送未达（会话不在线/发送失败，sync 兜底）：sessionId={} seq={}",
+                    // 跨实例广播（部署实测 12-21 修复）：会话可能连在另一实例（Nginx 轮询）——
+                    // 本机查不到会话不代表用户离线，走 Redis pub/sub 广播，谁持有会话谁推送；
+                    // 全员都不在线时 pub/sub 即发即弃推送丢失，sync 补拉兜底口径不变
+                    chatAnswerBroadcaster.broadcast(record.getSessionId(), answerFrame);
+                    log.info("[QA落库] 本机无此会话，已广播 answer 帧（跨实例推送）：sessionId={} seq={}",
                             record.getSessionId(), record.getSeq());
                 }
             }
