@@ -84,7 +84,9 @@ public class AuthService {
         user.setUsername(username);
         user.setPassword(encoder.encode(password)); // BCrypt：随机盐内嵌，同密码不同密文
         user.setRole("VISITOR");
-        user.setEmail(email);
+        // 邮箱可选：空值必须存 NULL 而非 ''——MySQL 唯一索引 uk_email 对 '' 生效、对 NULL 失效，
+        // 存 '' 会让第二个不带邮箱的注册撞唯一键（部署实测 12-21：syy/test2 注册均因此 50000）
+        user.setEmail(email == null || email.isBlank() ? null : email);
         sysUserMapper.insert(user);
 
         // 游客档案：与 sys_user 一对一共享主键（项目决策：visitor.id = sys_user.id）
