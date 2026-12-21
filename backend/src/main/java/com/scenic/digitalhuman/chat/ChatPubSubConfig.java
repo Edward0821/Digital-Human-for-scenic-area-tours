@@ -36,6 +36,9 @@ public class ChatPubSubConfig {
             RedisMessageListenerContainer c = new RedisMessageListenerContainer();
             c.setConnectionFactory(event.getApplicationContext().getBean(RedisConnectionFactory.class));
             c.addMessageListener(chatAnswerSubscriber, new ChannelTopic(ChatAnswerBroadcaster.CHANNEL));
+            // 手动创建不走 Spring 生命周期——必须先 afterPropertiesSet() 初始化订阅者，
+            // 否则 start 报 "Subscriber not created"（部署实测 12-21 坑）
+            c.afterPropertiesSet();
             c.start();
             this.container = c;
             log.info("[WS聊天] answer 广播订阅已启动（channel={}）", ChatAnswerBroadcaster.CHANNEL);
