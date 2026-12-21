@@ -81,7 +81,7 @@ step "7/7 整体验证"
 echo "-- 容器清单（期望 8 个 Up：kafka/mysql/redis/backend/backend2/web/es/kibana + flink×2）--"
 docker ps --format "table {{.Names}}\t{{.Status}}"
 echo "-- 后端健康（经 Nginx 负载均衡，多刷几次看 X-Upstream-Addr 在两实例间轮换）--"
-for i in 1 2 3 4; do curl -s -o /dev/null -w "health #%i -> HTTP %{http_code}\n" http://localhost/api/v1/health || true; done
+for i in 1 2 3 4; do curl -s -o /dev/null -w "health #$i -> HTTP %{http_code}\n" http://localhost/api/v1/health || true; done
 curl -s http://localhost/api/v1/health | head -c 200; echo
 echo "-- ES 索引数据量（需要 ADMIN 登录后调 POST /api/v1/admin/search/sync 做首次全量同步）--"
 curl -s http://localhost:9200/scenic_spot/_count || echo "（未同步属正常，见 README 第 6 步）"
