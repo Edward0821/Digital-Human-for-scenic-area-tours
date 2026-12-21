@@ -28,6 +28,10 @@ server:
 # 云能力密钥（第十五周）：容器环境走环境变量注入——识景 Qwen3-VL / TTS CosyVoice2，
 # 不配则对应功能降级（识景返回明确错误、TTS 前端降级本地播报），主链路问答不受影响
 app:
+  # 全文搜索 ES（干净实测 12-21 实锤的坑）：不配则回落 localhost:9200——
+  # 容器里 localhost 是后端自己，dev（宿主机跑）没事，docker 必须指容器名
+  search:
+    es-url: http://scenic-es:9200
   recognize:
     base-url: https://api.siliconflow.cn/v1
     api-key: ${RECOGNIZE_API_KEY:}
