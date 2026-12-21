@@ -1,0 +1,14 @@
+# mysql 客户端默认字符集（第二道防线，主要修复见 init/*.sql 头部的 SET NAMES utf8mb4）：
+# 容器首启 docker-entrypoint 自动执行 /docker-entrypoint-initdb.d/*.sql 时，
+# mysql 客户端默认走 latin1 连接，UTF-8 的 init 脚本经 latin1 写入 utf8mb4 库
+# 会双重编码（"东" E4B89C -> C3A4C2B8C593）。
+# 注意：Windows bind mount 文件是 777，MySQL 会告警 "World-writable config file
+# is ignored" 并跳过本文件——Windows 上靠 SQL 头部的 SET NAMES 兜底；Linux 上本文件生效。
+[client]
+default-character-set = utf8mb4
+
+[mysql]
+default-character-set = utf8mb4
+
+[mysqldump]
+default-character-set = utf8mb4

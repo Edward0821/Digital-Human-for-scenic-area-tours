@@ -38,3 +38,16 @@ app:
     api-key: ${TTS_API_KEY:}
     model: FunAudioLLM/CosyVoice2-0.5B
     timeout-seconds: 30
+
+# Sa-Token（干净实测 12-21 实锤的坑）：docker profile 此前缺这一段，
+# Sa-Token 回落默认 token-name=satoken，而前端发的是 Authorization: Bearer <token>
+# ——部署栈上所有登录必 10004。口径与 application-dev.yml 完全一致
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 7200 # 2h 短时效；过期后前端用 refresh token（7d）静默续期
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-log: false

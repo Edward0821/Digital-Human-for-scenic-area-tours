@@ -13,6 +13,8 @@ services:
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes:
       - ../mysql/init:/docker-entrypoint-initdb.d:ro
+      # 客户端 utf8mb4 配置：保证首启自动 init 中文不入库双重编码（见 mysql/conf/charset-client.cnf）
+      - ../mysql/conf:/etc/mysql/conf.d:ro
       - scenic-mysql-data:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]

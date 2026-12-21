@@ -1,3 +1,7 @@
+-- 首启自动 init 会话字符集（踩坑 #5b）：docker-entrypoint 的 mysql 客户端默认 latin1，
+-- UTF-8 脚本经 latin1 连接写 utf8mb4 库会双重编码；SET NAMES 在本文件会话内生效，Windows/Linux 通吃
+SET NAMES utf8mb4;
+
 -- =============================================================
 -- 第 7 组 · 第十二周任务 A2：审计日志增量脚本
 -- 新增 sys_login_log（登录日志）/ sys_operation_log（操作日志）两张表。

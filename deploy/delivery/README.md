@@ -60,7 +60,7 @@ curl http://localhost:9200/scenic_spot/_count      # 期望 count=24
 | 镜像拉不下来 | 走 DaoCloud 前缀（见 images-manifest.txt）；完全离线用 `THIRD_PARTY=1` 导出包 |
 | Flink 作业 Redis 写不进 | 提交命令必须带 `--redis-password ""`（容器 Redis 无密码，踩坑 #3） |
 | TaskManager 注册超时自杀 | compose 网络别名 jobmanager/taskmanager 已配，别删（踩坑 #4） |
-| 中文数据乱码 | 导入必须 `--default-character-set=utf8mb4`（踩坑 #5；容器首启自动执行不受影响） |
+| 中文数据乱码 | 手动导入必须 `--default-character-set=utf8mb4`（踩坑 #5）；容器首启自动 init 的双重编码已修（init/*.sql 头部 `SET NAMES utf8mb4`），若用旧版 init 脚本部署出现乱码，替换新脚本后删卷重建：`docker volume rm digital-human_scenic-mysql-data && docker compose up -d scenic-mysql` |
 | ES yellow | 单节点副本未分配，green/yellow 都算正常 |
 | Kafka 健康检查 24 次（2 分钟）超时 FAIL | KRaft 冷启动+旧卷恢复实测可超 3 分钟——脚本已放宽到 60 次（5 分钟），重跑即可 |
 | Git Bash 下 docker exec 报容器内文件不存在 | MSYS 会把 `/opt/...` 改写成 Windows 路径——用 `//opt` 双斜杠写法（脚本已内置）；`80 端口健康检查 404` 见下一行 |
