@@ -334,14 +334,16 @@ onMounted(loadSystem)
 code { background: #f0f4fb; padding: 1px 5px; border-radius: 4px; }
 .hint { color: #8a94a6; font-size: 12px; }
 .hint.empty { text-align: center; padding: 24px 0; }
+/* 视觉美化：日志区由终端风黑底改浅色，
+   与全站白卡风格统一——等宽字体保留（日志可读性），错误红/警告黄换浅底下可读的深色 */
 .log-box {
-  background: #10141c; color: #cfe3ff; border-radius: 6px; padding: 10px 14px;
+  background: #f7f9fc; color: #2a3550; border: 1px solid #e3e8f0; border-radius: 8px; padding: 10px 14px;
   font-family: Consolas, monospace; font-size: 12px; max-height: 480px; overflow-y: auto; line-height: 1.7;
 }
 .log-line { white-space: pre-wrap; word-break: break-all; }
-.log-line .lineno { color: #5a6a82; margin-right: 10px; user-select: none; }
-.log-line.lv-error { color: #ff8a80; }
-.log-line.lv-warn { color: #ffd479; }
+.log-line .lineno { color: #8a94a6; margin-right: 10px; user-select: none; }
+.log-line.lv-error { color: #c5221f; background: #fdeceb; border-radius: 3px; }
+.log-line.lv-warn { color: #9a6b00; background: #fdf6e3; border-radius: 3px; }
 .banner { padding: 8px 14px; border-radius: 6px; font-size: 13px; }
 .banner.ok { background: #e8f7ee; color: #1fa667; }
 .banner.err { background: #fdeceb; color: #d93026; }

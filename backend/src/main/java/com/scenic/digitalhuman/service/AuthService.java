@@ -298,6 +298,12 @@ public class AuthService {
     private String issueRefreshToken(long userId) {
         String token = UUID.randomUUID().toString().replace("-", "")
                 + UUID.randomUUID().toString().replace("-", "");
+        // 吊销该用户当前持有的旧 refresh token（多次登录覆盖反查索引时，旧 token 键若不删
+        // 会残留至 TTL 过期——重签前先按反查索引清理，防止旧键堆积）
+        String oldToken = redis.opsForValue().get(REFRESH_USER_PREFIX + userId);
+        if (oldToken != null && !oldToken.isBlank()) {
+            redis.delete(REFRESH_PREFIX + oldToken);
+        }
         // 双 key：正查（refresh 接口按 token 换 userId）+ 反查（logout 按 userId 吊销 token）
         redis.opsForValue().set(REFRESH_PREFIX + token, String.valueOf(userId), REFRESH_TTL);
         redis.opsForValue().set(REFRESH_USER_PREFIX + userId, token, REFRESH_TTL);

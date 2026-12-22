@@ -20,14 +20,53 @@
  * loading → el-skeleton；失败 → el-result + 重试按钮；空结果 → el-empty；有结果 → 列表。
  * 另用请求序号 seq 丢弃过期响应：先搜"瀑布"再搜"故宫"，慢回来的"瀑布"结果不会覆盖"故宫"。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchSearch, fetchSuggest, USE_MOCK } from '../api/search'
+import { fetchSpots } from '../api/spot'
 import { safeHighlight } from '../utils/highlight'
 
 const SEARCH_DEBOUNCE = 500 // SEARCH-1：停止输入 500ms 才发请求
 const SUGGEST_DEBOUNCE = 300 // SEARCH-2：联想更即时，每敲一个字符防抖 300ms
 const PAGE_SIZE = 10
-const HOT_WORDS = ['瀑布', '故宫', '长城', '西湖', '黄山', '莫高窟']
+// 热门推荐兜底词：与景点库真实数据匹配（乐山大佛景区）；页面加载后由 SPOT-1 接口动态覆盖
+const HOT_WORDS = ['乐山大佛', '凌云寺', '乌尤寺', '麻浩崖墓', '灵宝塔', '大佛']
+const hotWords = ref([...HOT_WORDS])
+
+// ── 最近搜索（本机真实搜索历史，localStorage 驱动）──────────────
+// 真实实现：搜索成功后把关键词写入 localStorage（去重、最新在前、上限 8 个），
+// 本机游客真实搜索行为驱动——命中接口失败不记录（避免记录搜不到的错词）。
+const RECENT_KEY = 'scenic:recent-searches'
+const RECENT_MAX = 8
+
+function loadRecent() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    return Array.isArray(raw) ? raw.filter((w) => typeof w === 'string' && w.trim()) : []
+  } catch {
+    return []
+  }
+}
+
+const recentWords = ref(loadRecent())
+
+function saveRecent(word) {
+  const next = [word, ...recentWords.value.filter((w) => w !== word)].slice(0, RECENT_MAX)
+  recentWords.value = next
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch {
+    // localStorage 不可用（隐私模式等）：最近搜索静默失效，不影响搜索主链路
+  }
+}
+
+function clearRecent() {
+  recentWords.value = []
+  try {
+    localStorage.removeItem(RECENT_KEY)
+  } catch {
+    // 同上，静默失效
+  }
+}
 
 const keyword = ref('')
 const rows = ref([])
@@ -81,6 +120,7 @@ async function doSearch(targetPage = 1) {
     total.value = Number(data.total ?? 0)
     page.value = targetPage
     searched.value = true
+    saveRecent(q) // 搜索成功才记入最近搜索（真实行为数据）
   } catch (e) {
     if (mySeq !== seq) return
     rows.value = []
@@ -142,6 +182,11 @@ function pickHot(word) {
   doSearch(1)
 }
 
+/** 点最近搜索词 = 立即搜索（skipWatch 跳过防抖，同 pickHot 口径） */
+function pickRecent(word) {
+  pickHot(word)
+}
+
 function onPageChange(p) {
   doSearch(p)
 }
@@ -154,6 +199,17 @@ function onSizeChange(s) {
 function onClear() {
   resetState()
 }
+
+/** 热门推荐动态化：SPOT-1 取真实景点名做热搜词（接口失败保留兜底词，保证行不空） */
+onMounted(async () => {
+  try {
+    const data = await fetchSpots({ page: 1, size: 6 })
+    const names = (data.list || []).map((s) => s.name).filter(Boolean)
+    if (names.length) hotWords.value = names.slice(0, 6)
+  } catch {
+    // 景点接口不可达：保留兜底词，不影响搜索主链路
+  }
+})
 
 onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止卸载后还发请求
 </script>
@@ -188,15 +244,32 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     </div>
 
     <div v-if="!searched && !loading" class="hot-words">
-      <span class="hot-label">热门搜索：</span>
+      <span class="hot-label">热门推荐：</span>
       <el-link
-        v-for="w in HOT_WORDS"
+        v-for="w in hotWords"
         :key="w"
         type="primary"
         underline="never"
         @click="pickHot(w)"
       >
         {{ w }}
+      </el-link>
+    </div>
+
+    <!-- 最近搜索：本机真实搜索历史（localStorage，去重最新在前，上限 8 个） -->
+    <div v-if="!searched && !loading && recentWords.length" class="hot-words">
+      <span class="hot-label">最近搜索：</span>
+      <el-link
+        v-for="w in recentWords"
+        :key="w"
+        type="info"
+        underline="never"
+        @click="pickRecent(w)"
+      >
+        {{ w }}
+      </el-link>
+      <el-link type="danger" underline="never" class="recent-clear" @click="clearRecent">
+        清空
       </el-link>
     </div>
 
@@ -315,6 +388,11 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 
 .hot-label {
   color: #6b7a90;
+}
+
+.recent-clear {
+  margin-left: 4px;
+  font-size: 12px;
 }
 
 .toolbar {

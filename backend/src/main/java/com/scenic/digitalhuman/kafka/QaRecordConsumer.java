@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scenic.digitalhuman.chat.ChatAnswerBroadcaster;
 import com.scenic.digitalhuman.chat.ChatSessionRegistry;
+import com.scenic.digitalhuman.entity.ConversationLog;
 import com.scenic.digitalhuman.entity.QaRecord;
+import com.scenic.digitalhuman.mapper.ConversationLogMapper;
 import com.scenic.digitalhuman.mapper.QaRecordMapper;
 import com.scenic.digitalhuman.service.QaHotQuestionService;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,7 @@ public class QaRecordConsumer {
 
     private final ObjectMapper objectMapper;
     private final QaRecordMapper qaRecordMapper;
+    private final ConversationLogMapper conversationLogMapper;
     private final StringRedisTemplate redis;
     private final ChatSessionRegistry chatSessionRegistry;
     private final ChatAnswerBroadcaster chatAnswerBroadcaster;
@@ -111,6 +114,20 @@ public class QaRecordConsumer {
             log.debug("[QA落库] id={} sessionId={} seq={} clientId={} question={}",
                     record.getId(), record.getSessionId(), record.getSeq(),
                     record.getClientId(), record.getQuestion());
+
+            // 交互留痕（需求"全量交互留痕"）：qa_record 记内容，conversation_log 记
+            // 类型与耗时（延迟指标/交互方式统计源），同事务节奏同步写入。吞异常不影响主链路
+            try {
+                ConversationLog cl = new ConversationLog();
+                cl.setSessionId(record.getSessionId());
+                cl.setUserId(record.getUserId());
+                cl.setInteractionType(record.getInteractionType());
+                cl.setLatencyMs(record.getLatencyMs());
+                cl.setSuccess(1);
+                conversationLogMapper.insert(cl);
+            } catch (Exception logEx) {
+                log.warn("[QA落库] conversation_log 写入失败（不影响主链路）：{}", logEx.getMessage());
+            }
 
             // 第十一周：落库成功后推 answer 帧。QA-2 评价闭环（部署实测 12-21 补）：
             // 帧里带 recordId，前端凭它调 POST /qa/records/{id}/feedback 打好评/差评
