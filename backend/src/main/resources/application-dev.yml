@@ -55,9 +55,11 @@ app:
       model: Qwen/Qwen3-Embedding-0.6B
       batch-size: 16       # 批量上限（免费额度限速，失败自动退避重试）
     llm:
-      base-url: https://api.deepseek.com/v1     # OpenAI 兼容 /chat/completions
+      # 生成端点走硅基流动（部署实测 12-21：组内只有硅基流动一把 key，
+      # api.deepseek.com 需官方 key 会 401；与 application-docker.yml 保持一致）
+      base-url: https://api.siliconflow.cn/v1     # OpenAI 兼容 /chat/completions
       api-key: ${RAG_LLM_API_KEY:}
-      model: deepseek-chat
+      model: deepseek-ai/DeepSeek-V3
       temperature: 0.3     # 事实型问答低温防编造
       max-tokens: 512
       timeout-seconds: 30
