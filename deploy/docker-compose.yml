@@ -62,6 +62,11 @@ services:
     networks:
       - default
       - kafka
+    # 分片上传共享存储（干净实测 12-22 修）：nginx 轮询会把分片 PUT 打到两个实例，
+    # 各自容器可写层只有一半 .part，complete 合并必炸（"分片合并失败"）——
+    # 双实例挂同一命名卷（生产口径是 NFS/对象存储，compose 等价物即共享卷）
+    volumes:
+      - shared-uploads:/data/uploads
     # 不对外暴露端口：所有流量经 scenic-web 反代（对应"系统稳定/安全"的非功能需求）
 
   # 第十五周卡 C-2：第二后端实例——Nginx upstream 轮询的两个目标之一
@@ -87,6 +92,9 @@ services:
     networks:
       - default
       - kafka
+    # 与 scenic-backend 共享同一卷（同构双实例）
+    volumes:
+      - shared-uploads:/data/uploads
 
   scenic-web:
     build:
@@ -100,6 +108,8 @@ services:
 
 volumes:
   scenic-mysql-data:
+  # 双后端实例共享的上传存储（分片/成品文件，见 scenic-backend volumes 注释）
+  shared-uploads:
 
 # kafka 网络由 docker-compose.kafka.yml 创建（start-all 先起 Kafka 再起主栈，网络已存在）
 networks:
