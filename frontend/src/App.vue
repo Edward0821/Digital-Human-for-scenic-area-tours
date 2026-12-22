@@ -72,6 +72,12 @@ const navItems = computed(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  /* 视觉美化：全局渐变铺满整屏（fixed 不随滚动位移），各页面共用一体无边界 */
+  background:
+    radial-gradient(1000px 420px at 15% 0%, rgba(47, 111, 237, 0.14), transparent 60%),
+    radial-gradient(900px 420px at 85% 10%, rgba(31, 163, 118, 0.12), transparent 60%),
+    linear-gradient(180deg, #eef3fb 0%, #f7f9fc 100%);
+  background-attachment: fixed;
 }
 
 .header {
@@ -106,6 +112,6 @@ nav a.router-link-active {
 
 .main {
   flex: 1;
-  padding: 24px;
+  padding: 24px 32px 40px;
 }
 </style>

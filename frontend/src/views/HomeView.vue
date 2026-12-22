@@ -13,14 +13,12 @@
  */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getHealth } from '../api/health'
 import { http } from '../api/http'
 import { fetchSpots, fetchSpotDetail } from '../api/spot'
 import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike, trackUnlike } from '../utils/track'
 
 const router = useRouter()
 const question = ref('')
-const health = ref(null)
 
 // ---- 热门景点卡片（SPOT-1 真数据；接口不可达时用内置兜底数组保证页面不空壳） ----
 // ref 包一层：liked 状态要驱动按钮重渲染（普通数组改动不触发视图更新）
@@ -170,11 +168,6 @@ onMounted(async () => {
   enterHome()
   startRecTimer()
   loadLikes() // 恢复已赞状态（刷新不丢，SPOT-5）
-  try {
-    health.value = await getHealth()
-  } catch {
-    health.value = { status: 'UNREACHABLE' }
-  }
 })
 onUnmounted(() => clearInterval(recTimer))
 </script>
@@ -246,21 +239,6 @@ onUnmounted(() => clearInterval(recTimer))
         </template>
         <button class="detail-ask" @click="askDetail">去问问数字人</button>
       </div>
-    </div>
-
-    <div class="health-card">
-      <h3>后端服务状态（/api/v1/health）</h3>
-      <template v-if="health">
-        <p>应用：{{ health.app }} — {{ health.status }}</p>
-        <p v-if="health.components">
-          MySQL：{{ health.components.mysql }} ｜ Redis：{{ health.components.redis }}
-        </p>
-        <p v-if="health.time">检测时间：{{ health.time }}</p>
-        <p v-if="health.status === 'UNREACHABLE'">
-          后端未启动或不可达：请先运行 backend 工程（默认 8080 端口）
-        </p>
-      </template>
-      <p v-else>检测中…</p>
     </div>
   </section>
 </template>
@@ -352,12 +330,5 @@ onUnmounted(() => clearInterval(recTimer))
 .detail-ask {
   margin-top: 16px; padding: 8px 20px; border: none; border-radius: 6px;
   background: #2a6fdb; color: #fff; cursor: pointer;
-}
-
-.health-card {
-  border: 1px solid #dde3ec;
-  border-radius: 8px;
-  padding: 16px;
-  background: #f7f9fc;
 }
 </style>

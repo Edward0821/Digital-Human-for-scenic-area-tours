@@ -90,7 +90,9 @@ async function sendEmailCode() {
 
 function afterLogin(data) {
   saveLogin(data)
-  router.push(data.role === 'ADMIN' ? '/perm' : '/')
+  // 登录后统一进首页，管理功能入口收进顶部导航（按权限动态渲染）
+  // （动态菜单按权限渲染），不再按角色跳 /perm 直插管理页
+  router.push('/')
 }
 
 async function doLogin() {
@@ -171,6 +173,8 @@ async function doReset() {
 <template>
   <div class="login-wrap">
     <div class="card">
+      <h1>景区导览 AI 数字人</h1>
+      <p class="subtitle">登录后可体验问答、搜索与个性化推荐</p>
       <div class="tabs">
         <button :class="{ active: mode === 'login' }" @click="mode = 'login'">登录</button>
         <button :class="{ active: mode === 'register' }" @click="mode = 'register'">注册</button>
@@ -187,6 +191,7 @@ async function doReset() {
           <input
             v-model="loginForm.username"
             placeholder="用户名"
+            autocomplete="username"
             @input="clearErr('loginUsername')"
             @blur="blurCheck('loginUsername', loginForm.username, 'username')"
           />
@@ -195,6 +200,7 @@ async function doReset() {
             v-model="loginForm.password"
             type="password"
             placeholder="密码"
+            autocomplete="current-password"
             @input="clearErr('loginPassword')"
             @blur="blurCheck('loginPassword', loginForm.password, 'passwordLogin')"
           />
@@ -208,6 +214,7 @@ async function doReset() {
           <input
             v-model="loginForm.email"
             placeholder="注册时的邮箱"
+            autocomplete="email"
             @input="clearErr('loginEmail')"
             @blur="blurCheck('loginEmail', loginForm.email, 'email')"
           />
@@ -227,6 +234,7 @@ async function doReset() {
         <input
           v-model="regForm.username"
           placeholder="用户名（3~50 字符）"
+          autocomplete="username"
           @input="clearErr('regUsername')"
           @blur="blurCheck('regUsername', regForm.username, 'username')"
         />
@@ -235,6 +243,7 @@ async function doReset() {
           v-model="regForm.password"
           type="password"
           placeholder="密码"
+          autocomplete="new-password"
           @input="clearErr('regPassword')"
           @blur="blurCheck('regPassword', regForm.password, 'password')"
         />
@@ -243,6 +252,7 @@ async function doReset() {
         <input
           v-model="regForm.email"
           placeholder="邮箱（可选，用于验证码登录/找回密码）"
+          autocomplete="email"
           @input="clearErr('regEmail')"
           @blur="blurCheck('regEmail', regForm.email, 'emailOptional')"
         />
@@ -255,6 +265,7 @@ async function doReset() {
         <input
           v-model="resetForm.email"
           placeholder="注册时的邮箱"
+          autocomplete="email"
           @input="clearErr('resetEmail')"
           @blur="blurCheck('resetEmail', resetForm.email, 'email')"
         />
@@ -269,6 +280,7 @@ async function doReset() {
           v-model="resetForm.newPassword"
           type="password"
           placeholder="新密码"
+          autocomplete="new-password"
           @input="clearErr('resetPassword')"
           @blur="blurCheck('resetPassword', resetForm.newPassword, 'newPassword')"
         />
@@ -282,11 +294,22 @@ async function doReset() {
 </template>
 
 <style scoped>
-.login-wrap { display: flex; justify-content: center; padding-top: 40px; }
-.card {
-  width: 380px; background: #fff; border: 1px solid #e3e8f0; border-radius: 10px;
-  padding: 24px; display: flex; flex-direction: column; gap: 12px;
+/* 视觉美化：景区渐变背景 + 卡片阴影，与全站白卡风格统一 */
+.login-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 60px 16px 40px;
 }
+.card {
+  width: 400px; background: #fff; border: 1px solid #e3e8f0; border-radius: 12px;
+  padding: 28px 26px; display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 8px 28px rgba(31, 58, 95, 0.10);
+}
+.card h1 {
+  margin: 0 0 4px; font-size: 20px; color: #1f3a5f; text-align: center; letter-spacing: 2px;
+}
+.card .subtitle { margin: 0 0 8px; font-size: 12px; color: #8a94a6; text-align: center; }
 .tabs, .way-switch { display: flex; gap: 8px; }
 .tabs button, .way-switch button {
   flex: 1; padding: 8px; border: 1px solid #dbe2ee; background: #f6f8fb; border-radius: 6px; cursor: pointer;
@@ -302,6 +325,6 @@ input {
 .ghost { background: #fff; color: #2f6fed; border: 1px solid #2f6fed; border-radius: 6px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .ok { color: #1fa667; font-size: 13px; margin: 0; }
 .err { color: #d93026; font-size: 13px; margin: 0; }
-/* 失焦校验的行内错误：比输入框上移一点，别把整列撑开 */
-.field-err { color: #d93026; font-size: 12px; margin: -8px 0 0; }
+/* 失焦校验的行内错误：正常间距贴在框下方（负 margin 会让提示夹在两个输入框中间显挤） */
+.field-err { color: #d93026; font-size: 12px; margin: -4px 0 0; line-height: 1.4; }
 </style>
