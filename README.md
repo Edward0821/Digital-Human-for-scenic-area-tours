@@ -9,28 +9,43 @@
 ## 技术栈
 
 - 后端：Spring Boot 3.5 + MyBatis-Plus + MySQL 8（binlog ROW）+ Redis 8/RediSearch（RAG 向量检索，Jedis 原生命令）+ Sa-Token（鉴权）+ Spring Kafka（异步落库）+ Spring WebSocket（实时聊天）+ Spring RestClient（ES 全文搜索）+ mysql-binlog-connector（增量同步）
-- 前端：Vue3 + Vue Router + axios + 原生 WebSocket + Web Speech API（speechSynthesis 数字人语音播报）
-- AI：DeepSeek-V3（RAG 生成，硅基流动托管）+ Qwen3-Embedding-0.6B（1024 维向量化）——OpenAI 兼容双端点；拍照识景 VL / Edge-TTS（规划中）
-- 部署：Docker Compose（Kafka / ES+IK / Redis 8 / Flink / 部署栈）；本地演示 Nginx 8090（动静分离 + gzip + 网关限流 + /ws 反代）
+- 前端：Vue3 + Vue Router + axios + Element Plus + 原生 WebSocket + Web Speech API（ASR 输入）+ ECharts（数据大屏）
+- AI：DeepSeek-V3（RAG 生成，硅基流动托管）+ Qwen3-Embedding-0.6B（1024 维向量化）+ Qwen3-VL（拍照识景多模态）+ CosyVoice2（云端 TTS，浏览器 SpeechSynthesis 双链降级）——OpenAI 兼容双端点
+- 部署：Docker Compose 一键交付（Nginx:80 负载均衡双后端 + Kafka / ES+IK / Redis 8 / Flink / MySQL / 双后端实例，start-all 脚本 30 分钟验收线）
 
 ## 目录结构
 
 ```
-├─ docs/        # 规范文档、需求分析文档、接口设计说明书（含 docx 生成脚本）
-├─ backend/     # Spring Boot 3.5 后端工程（含 README）
+├─ docs/        # 需求分析 / 功能规格 / 接口设计 / 数据库设计 / 安装部署 / 源程序提交清单（docx 生成脚本同源）
+├─ backend/     # Spring Boot 3.5 后端工程（含 README、57 例 JUnit）
 ├─ frontend/    # Vue3 前端工程（含 README）
-├─ deploy/      # Docker Compose 部署（已落地：Nginx:80 单入口 + 静态缓存 + /api 反代）
-├─ mysql/       # 数据库三段式初始化脚本（01 建库建账号 / 02 建 14 表 / 03 初始数据）
+├─ flink-job/   # Flink 行为画像实时计算作业
+├─ tools/       # 100 题自动评测脚本（eval-g6）
+├─ deploy/      # Docker Compose 编排 + delivery 一键交付包（start-all / export-images / sync-search）
+├─ mysql/       # 数据库五段式初始化脚本（01 建库建账号 / 02 建 14 表 / 03 初始数据 / 04 RBAC / 05 审计）
 └─ README.md
 ```
 
 ## 快速启动
+
+**方式 A：一键部署（推荐，仅依赖 Docker Desktop）**
+
+```bash
+cd deploy/delivery
+./start-all.sh          # Windows: .\start-all.ps1
+# 脚本自动完成：依赖健康检查 → 导入镜像 → compose up 拉起全栈
+# 浏览器访问 http://localhost（ES 索引初始化：powershell -File sync-search.ps1）
+```
+
+**方式 B：源码部署（开发调试）**
 
 ```bash
 # 0. 初始化数据库（本机 MySQL；Docker 部署则由容器自动执行同批脚本）
 mysql -u root -p < mysql/init/01_create_db.sql
 mysql -u root -p scenic_tour < mysql/init/02_tables.sql
 mysql -u root -p scenic_tour < mysql/init/03_init_data.sql
+mysql -u root -p scenic_tour < mysql/init/04_rbac_tables.sql
+mysql -u root -p scenic_tour < mysql/init/05_audit_tables.sql
 
 # 1. 后端（JDK 21 + Maven）；数据库密码放 src/main/resources/application-local.yml
 #    依赖：scenic-redis 容器（127.0.0.1:6380，redis:8.0 内置 RediSearch——RAG 向量检索用；
@@ -42,7 +57,7 @@ cd frontend && npm install --registry=https://registry.npmmirror.com
 npm run dev                             # http://localhost:5173（已代理 /api 与 /ws → 8080）
 ```
 
-> 完整五段式安装（容器栈 → 应用 → 初始化 → 验证，含踩坑清单）见 `docs/安装部署文档-第7组-v0.9.md`。
+> 完整部署说明（容器栈 → 应用 → 初始化 → 验证 → 12 条坑清单）见 `docs/第7组-景区导览服务AI数字人系统安装部署说明书.docx`。
 
 - 游客问答：`/`，实时聊天（WebSocket）：`/chat`，管理后台：`/admin`
 - 文件存储演示（大文件分片/断点续传/小文件批量/下载进度条）：`/files`
@@ -75,5 +90,10 @@ npm run dev                             # http://localhost:5173（已代理 /api
 - [x] 行为画像闭环（第十三周）：TRK-1 埋点 → Kafka（按 sessionId 分区）→ Flink 滑动窗口 → Redis 画像 → REC-1 个性化推荐（LIKE 权重高于浏览实测正确）
 - [x] RAG 检索问答（第十四周 G3）：13 篇语料切 56 片 → Qwen3-Embedding 向量化 → Redis HNSW KNN top4 → DeepSeek 有据生成（语料无命中兜底话术防编造；STUB 降级预案；RAG 管理三口 + 100 题评测盲测无编造）
 - [x] 数字人形象（第十四周 DH-6）：2D 虚拟形象 + speechSynthesis 语音播报 + 说话中动效 + AI 口型视频挂载位预留；G6 评测预演（100 题自动评测脚本 + 双人评阅表）+ 安装部署文档 v0.9 + 大屏增强（热门问题 Top10/倒计时/分块降级）
-- [ ] 语音全链交互（G4，暂定区）+ 拍照识景（可选增强）+ AI 口型视频决议
-- [ ] 全部交付物文档终稿 + 演示视频 + 答辩（约第 17 周）
+- [x] 审计中心（第十二周）：logback 系统日志 + AOP 操作日志（@OperationLog 切面）+ 登录日志三路，`/audit` 三页（跨页排序 / 级别过滤）
+- [x] 拍照识景（追加 D）：Qwen3-VL 多模态识别 + 景点库对账防编造 + 一键挂问答
+- [x] 语音全链（第十五周 G4）：浏览器 Web Speech ASR 输入 + CosyVoice2 云端 TTS 播报 + 双链降级（云 TTS 失败自动切浏览器 SpeechSynthesis）
+- [x] 满意度闭环（第十五周）：QA-2 好评/差评评价（防 IDOR 归属校验）→ RPT-5~7 满意度报告页（好评率/14 天趋势/差评×热门交叉）→ 数据大屏 ECharts
+- [x] 一键交付（第十五周卡 C）：deploy/delivery 一键部署流水线（镜像 save/load + start-all 健康检查启动）+ 双实例共享卷分片上传 + sync-search ES 同步脚本；部署实测三轮端到端
+- [x] 期末答辩（12/21）：演示 + 学长评审；整改（登录跳转统一首页 / 全站渐变美化 / 最近搜索与热搜真数据 / 审计浅色化）+ 期末文档终稿（功能规格 / 安装部署 / 源程序提交清单 / 数据库 18 表）
+- [ ] 系统操作手册（等 UI 整改 + 镜像重导后截图生成）+ 演示视频
