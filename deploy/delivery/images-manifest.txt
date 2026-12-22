@@ -13,8 +13,8 @@
 | docker.m.daocloud.io/kibana | 8.15.0 | ES 控制台 | docker-compose.search.yml |
 | nginx | 1.27 | 前端镜像运行层（构建依赖，运行时含在 web 镜像内） | Dockerfile.frontend |
 
-一键拉取（Git Bash）：
+一键拉取（Git Bash，提取上表前两列拼接 镜像:tag）：
 ```bash
-while read -r img; do docker pull "$img"; done < <(grep '^docker\|^nginx' images-manifest.txt | grep -v '^#' | awk '{print $1":"$2}')
+while read -r img; do docker pull "$img"; done < <(grep -E '^\| (docker|nginx)' images-manifest.txt | awk -F'|' '{gsub(/ /,"",$2); gsub(/ /,"",$3); print $2":"$3}')
 ```
 （或逐条复制上表 `镜像:tag` 执行 docker pull）

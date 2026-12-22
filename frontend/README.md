@@ -1,6 +1,6 @@
 # digital-human-frontend · 前端工程
 
-景区导览服务 AI 数字人系统（第 7 组）前端工程：Vite + Vue3 + Vue Router，含 axios 统一封装、ESLint + Prettier 规范、前后端联调代理。页面：游客问答（RAG）/ 实时聊天 WebSocket + 数字人 2D 形象面板 / 全文搜索 / 景点点赞 / 数据大屏 / 管理后台（知识库 / 审计 / 权限 / 文件演示）。
+景区导览服务 AI 数字人系统（第 7 组）前端工程：Vite + Vue3 + Vue Router + Element Plus + ECharts，含 axios 统一封装、ESLint + Prettier 规范、前后端联调代理。页面：首页 / 游客问答（RAG + 数字人 2D 形象 + 语音全链）/ 实时聊天 WebSocket / 全文搜索（ES 高亮 + 最近搜索）/ 景点点赞与推荐位 / 数据大屏 / 管理后台（权限 / 审计 / 满意度报告 / 大屏 / 分片上传演示）。
 
 ## 环境要求
 
@@ -27,35 +27,33 @@ npm run dev          # 打开 http://localhost:5173
 
 ## 前后端联调
 
-- `vite.config.js` 已配置代理：前端所有 `/api` 请求转发到 `http://localhost:8080`（后端 Spring Boot）
-- 后端就绪后，首页"后端服务状态"卡片会显示 `/api/health` 的实时探活结果（app / MySQL / Redis）
+- `vite.config.js` 已配置代理：前端所有 `/api` 请求转发到 `http://localhost:8080`（后端 Spring Boot），`/ws` 转发 WebSocket
+- 登录后统一进入首页；管理端功能经顶部导航的动态菜单进入
 
 ## 目录结构
 
 ```
 frontend
 ├── index.html
-├── vite.config.js          # Vite 配置（含 /api 代理）
+├── vite.config.js          # Vite 配置（含 /api 与 /ws 代理）
 ├── eslint.config.js        # ESLint flat config
 ├── .prettierrc.json        # Prettier 规范
 └── src
     ├── main.js             # 应用入口
-    ├── App.vue             # 布局（顶部导航）
+    ├── App.vue             # 布局（顶部导航 + 全局渐变主题）
     ├── assets/main.css     # 全局样式
-    ├── router/index.js     # 路由（游客问答 / 管理后台）
+    ├── router/index.js     # 路由（游客端 / 管理端）
     ├── api
-    │   ├── request.js      # axios 封装（统一处理 Result{code,message,data}）
-    │   └── health.js       # 健康检查接口
-    └── views
-        ├── HomeView.vue    # 游客问答页（占位 + 系统状态）
-        └── AdminView.vue   # 管理后台（模块占位）
+    │   └── http.js         # axios 封装（统一处理 Result{code,message,data}，/api/v1 前缀）
+    ├── utils/track.js      # TRK-1 行为埋点（曝光/点赞/停留时长 → Kafka）
+    └── views               # 页面组件（问答 / 聊天 / 搜索 / 大屏 / 管理端各页）
 ```
 
 ## 接口约定
 
-- 统一前缀 `/api`，代理转发到后端 8080
-- 后端统一响应 `Result{code, message, data}`：code=200 成功、400 参数错误、500 系统错误
-- `request.js` 响应拦截器自动解包：成功返回 data，失败 reject Error(message)
+- 统一前缀 `/api/v1`，代理转发到后端 8080
+- 后端统一响应 `Result{code, message, data, traceId}`：code=0 成功，非 0 为业务错误
+- `http.js` 响应拦截器自动解包：`biz.code !== 0` 即 reject；成功返回 data
 
 ## 代码规范
 
@@ -64,4 +62,4 @@ frontend
 
 ## 分支说明
 
-本工程在 `frontend` 分支开发，通过 PR 合入 `main`，不直接推送 `main`。
+本工程按功能分支开发，通过 PR 合入 `main`，不直接推送 `main`。

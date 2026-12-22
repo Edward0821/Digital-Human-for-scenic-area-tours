@@ -63,7 +63,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
     }
 
     private boolean isProtected(String path) {
-        // files 模块：FILE-1/3/4（init/complete/{id}）ADMIN 保护；FILE-5（simple 直传）游客可选
+        // files 模块：init/complete/progress/chunks 走方法注解 @SaCheckPermission("file:manage")（ADMIN）；
+        // download 登录即可（下载链接可发给游客）；FILE-5（simple 直传）游客可选
         if (seg(path, "/api/v1/files")) {
             return !seg(path, "/api/v1/files/simple");
         }

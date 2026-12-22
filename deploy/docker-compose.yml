@@ -2,7 +2,8 @@ name: digital-human
 
 services:
   scenic-mysql:
-    image: mysql:8.0
+    # DaoCloud 镜像源（docker.io 直连被墙，与 images-manifest.txt 交付口径一致）
+    image: docker.m.daocloud.io/library/mysql:8.0
     container_name: scenic-mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请先在 deploy/.env 设置 MYSQL_ROOT_PASSWORD（参考 .env.example）}

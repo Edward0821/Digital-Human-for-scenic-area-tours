@@ -50,13 +50,16 @@ public class FileController {
                 req.fileName(), req.fileSize(), req.fileType(), req.md5(), req.chunkSize()));
     }
 
-    /** 断点续传查询：返回已收分片号，前端只补缺失片 */
+    /** 断点续传查询：返回已收分片号，前端只补缺失片（管理端上传链路，与 init 同权限） */
+    @SaCheckPermission("file:manage")
     @GetMapping("/{id}/progress")
     public Result<FileStorageService.InitResult> progress(@PathVariable long id) {
         return Result.success(fileStorageService.progress(id));
     }
 
-    /** 上传单个分片：X-Chunk-Md5 为该分片内容的 md5，后端校验失败即通知前端重传该片 */
+    /** 上传单个分片：X-Chunk-Md5 为该分片内容的 md5，后端校验失败即通知前端重传该片
+     *  （管理端上传链路：分片写入与 init/complete 同权限，防止登录用户写入他人任务分片） */
+    @SaCheckPermission("file:manage")
     @PutMapping("/{id}/chunks/{chunkNo}")
     public Result<Void> uploadChunk(@PathVariable long id,
                                     @PathVariable int chunkNo,
@@ -84,7 +87,9 @@ public class FileController {
         return Result.success(fileStorageService.simpleUpload(file));
     }
 
-    /** 下载：支持 Range（断点续传/多线程分段），流式输出不占堆内存 */
+    /** 下载：支持 Range（断点续传/多线程分段），流式输出不占堆内存
+     *  权限口径：登录即可（拦截器已保证 /api/v1/files 非公开路径 checkLogin）——
+     *  下载链接可发给游客使用，不做 ADMIN 限制 */
     @GetMapping("/{id}/download")
     public ResponseEntity<StreamingResponseBody> download(@PathVariable long id, HttpServletRequest request) {
         FileStorageService.DownloadResult dl =
