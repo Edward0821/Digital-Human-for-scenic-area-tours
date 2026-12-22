@@ -67,6 +67,11 @@ server:
 # 其余 app.* 段与 application-dev.yml 口径对齐（干净实测 12-21：此前 docker profile
 # 缺 rag/es-url/sa-token 等段，全部静默回落 dev 默认值——dev 默认是宿主机视角，容器必炸）
 app:
+  # 上传存储：必须与 compose 的 shared-uploads 卷挂载点一致（/data/uploads）——
+  # 双实例共享同一卷才能让分片上传 complete 合并成功（干净实测 12-22 修，
+  # 未配时回落 ./uploads = 各实例可写层，nginx 轮询下分片分裂两半）
+  upload:
+    dir: /data/uploads
   # 全文搜索 ES：容器内必须指容器名（localhost 是后端自己）
   search:
     es-url: http://scenic-es:9200
