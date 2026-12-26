@@ -118,7 +118,9 @@ const stay = {
     if (this._enterAt == null) return
     const ms = Date.now() - this._enterAt
     this._enterAt = null
-    if (ms > 1000) push('stay', currentRouteName(), ms) // <1s 的误触不计
+    // BUG-002 口径统一（闭环）：stay 的 itemId 加 route: 前缀区分页面级粒度，
+    // 防止路由名与景点级 itemId 混入同一画像 Hash（展示层 normalizeRec 已兜底过滤）
+    if (ms > 1000) push('stay', `route:${currentRouteName()}`, ms) // <1s 的误触不计
   },
   stopAll() {
     this.stop()

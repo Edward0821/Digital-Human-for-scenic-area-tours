@@ -4,6 +4,8 @@
 **/dist
 **/target
 **/.env
+# 本地开发密钥文件：不入构建上下文，防止被打进镜像内 app.jar（外部审核 12-26 发现）
+backend/src/main/resources/application-local.yml
 docs
 mysql
 *.md
