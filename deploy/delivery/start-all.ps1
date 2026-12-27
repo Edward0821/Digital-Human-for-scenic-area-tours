@@ -106,9 +106,11 @@ docker exec scenic-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server local
     --create --if-not-exists --topic scenic-track --partitions 3 --replication-factor 1
 
 # 提交画像作业（jar 由 compose 挂载在 /opt/job-jar；--redis-password "" 是踩坑清单 #3）
-docker exec scenic-flink-jobmanager flink run -d -c com.scenic.flinkjob.TrackProfileJob `
-    /opt/job-jar/flink-profile-job.jar `
-    --bootstrap scenic-kafka:29092 --redis-host scenic-redis --redis-password ""
+# PowerShell 5.1 会丢弃 "" 空字符串实参、整段含引号字符串经 docker exec 传递时
+# 引号配对也会被打乱（PS 7.3 才修复）——因此提交命令放在 submit-job.sh 里，
+# 经 docker cp + bash 执行，引号语义由容器内 bash 保证，PS 只传无引号参数
+docker cp "$PSScriptRoot\submit-job.sh" scenic-flink-jobmanager:/opt/submit-job.sh
+docker exec scenic-flink-jobmanager bash /opt/submit-job.sh
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[提醒] 作业可能已提交过（flink run -d 幂等报错可忽略），Web UI http://localhost:8081 核对"
 }

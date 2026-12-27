@@ -71,10 +71,9 @@ wait_for "Flink JobManager Web UI" 24 curl -s http://localhost:8081/overview
 # 埋点 topic（幂等创建，消息 key=sessionId 按 key 分区）
 docker exec scenic-kafka //opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
   --create --if-not-exists --topic scenic-track --partitions 3 --replication-factor 1
-# 提交画像作业（jar 由 compose 挂载在 /opt/job-jar；--redis-password "" 是踩坑清单 #3）
-docker exec scenic-flink-jobmanager flink run -d -c com.scenic.flinkjob.TrackProfileJob \
-  //opt/job-jar/flink-profile-job.jar \
-  --bootstrap scenic-kafka:29092 --redis-host scenic-redis --redis-password "" \
+# 提交画像作业（命令单一来源 submit-job.sh，与 start-all.ps1 共用；引号语义由容器内 bash 保证）
+docker cp "$(dirname "$0")/submit-job.sh" scenic-flink-jobmanager:/opt/submit-job.sh
+docker exec scenic-flink-jobmanager bash /opt/submit-job.sh \
   || echo "[提醒] 作业可能已提交过（flink run -d 幂等报错可忽略），Web UI http://localhost:8081 核对"
 
 step "7/7 整体验证"
