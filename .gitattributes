@@ -1,0 +1,6 @@
+# 行尾规范：bash 脚本必须保持 LF（CRLF 会让容器内 bash 报 bad interpreter）
+*.sh text eol=lf
+*.mjs text eol=lf
+# Windows 专用脚本保持 CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
