@@ -124,8 +124,14 @@ for ($i = 1; $i -le 4; $i++) {
 }
 $health = curl.exe -s http://localhost/api/v1/health
 Write-Host ($health.Substring(0, [Math]::Min(200, $health.Length)))
-Write-Host "-- ES 索引数据量（需要 ADMIN 登录后调 POST /api/v1/admin/search/sync 做首次全量同步）--"
-curl.exe -s http://localhost:9200/scenic_spot/_count
+Write-Host "-- ES 索引数据量 --"
+$esCount = curl.exe -s http://localhost:9200/scenic_spot/_count
+if ($esCount -notmatch '"value"' -or $esCount -match '"value":0') {
+    Write-Host "   索引为空（首次部署正常现象），调用 sync-search.ps1 自动全量同步..."
+    & (Join-Path $PSScriptRoot "sync-search.ps1")
+} else {
+    Write-Host "   $esCount"
+}
 
 Write-Host ""
 Write-Host "========== 全部完成 =========="

@@ -11,10 +11,12 @@ name: digital-human-flink
 #   docker compose -f docker-compose.kafka.yml up -d          # Kafka
 #   docker compose -f docker-compose.yml up -d scenic-redis   # Redis
 #   docker compose -f docker-compose.flink.yml up -d          # Flink 集群
-# 提交作业（jar 先拷进 JobManager）：
-#   docker cp ../flink-job/target/flink-profile-job.jar scenic-flink-jobmanager:/opt/
-#   docker exec scenic-flink-jobmanager flink run -c com.scenic.flinkjob.TrackProfileJob \
-#     /opt/flink-profile-job.jar --bootstrap scenic-kafka:29092 --redis-host scenic-redis
+# 提交作业（jar 已由 compose 挂载在 /opt/job-jar，无需 docker cp）。
+# --redis-password "" 是踩坑清单 #3：部署栈 Redis 未设密码，而作业源码里密码参数
+# 有默认值，不显式传空就会先发 AUTH 被拒 → 作业直接 FAILED（NoRestart 策略不重启）。
+#   docker exec scenic-flink-jobmanager flink run -d -c com.scenic.flinkjob.TrackProfileJob \
+#     /opt/job-jar/flink-profile-job.jar \
+#     --bootstrap scenic-kafka:29092 --redis-host scenic-redis --redis-password ""
 
 services:
   scenic-flink-jobmanager:
