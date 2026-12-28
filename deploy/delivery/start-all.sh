@@ -71,10 +71,9 @@ wait_for "Flink JobManager Web UI" 24 curl -s http://localhost:8081/overview
 # 埋点 topic（幂等创建，消息 key=sessionId 按 key 分区）
 docker exec scenic-kafka //opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
   --create --if-not-exists --topic scenic-track --partitions 3 --replication-factor 1
-# 提交画像作业（jar 由 compose 挂载在 /opt/job-jar；--redis-password "" 是踩坑清单 #3）
-docker exec scenic-flink-jobmanager flink run -d -c com.scenic.flinkjob.TrackProfileJob \
-  //opt/job-jar/flink-profile-job.jar \
-  --bootstrap scenic-kafka:29092 --redis-host scenic-redis --redis-password "" \
+# 提交画像作业（命令单一来源 submit-job.sh，与 start-all.ps1 共用；引号语义由容器内 bash 保证）
+docker cp "$(dirname "$0")/submit-job.sh" scenic-flink-jobmanager:/opt/submit-job.sh
+docker exec scenic-flink-jobmanager bash /opt/submit-job.sh \
   || echo "[提醒] 作业可能已提交过（flink run -d 幂等报错可忽略），Web UI http://localhost:8081 核对"
 
 step "7/7 整体验证"
@@ -83,8 +82,24 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 echo "-- 后端健康（经 Nginx 负载均衡，多刷几次看 X-Upstream-Addr 在两实例间轮换）--"
 for i in 1 2 3 4; do curl -s -o /dev/null -w "health #$i -> HTTP %{http_code}\n" http://localhost/api/v1/health || true; done
 curl -s http://localhost/api/v1/health | head -c 200; echo
-echo "-- ES 索引数据量（需要 ADMIN 登录后调 POST /api/v1/admin/search/sync 做首次全量同步）--"
-curl -s http://localhost:9200/scenic_spot/_count || echo "（未同步属正常，见 README 第 6 步）"
+echo "-- ES 索引数据量 --"
+COUNT=$(curl -s http://localhost:9200/scenic_spot/_count | grep -o '"value":[0-9]*' | cut -d: -f2)
+if [ -z "$COUNT" ] || [ "$COUNT" -eq 0 ] 2>/dev/null; then
+  echo "   索引为空（首次部署正常现象），自动执行全量同步..."
+  CID=$(curl -s http://localhost/api/v1/auth/captcha | sed -n 's/.*"captchaId":"\([^"]*\)".*/\1/p')
+  CODE=$(docker exec scenic-redis redis-cli GET "scenic:captcha:$CID" | tr -d '\r\n')
+  TOKEN=$(curl -s -X POST http://localhost/api/v1/auth/login -H "Content-Type: application/json" \
+    -d "{\"loginType\":\"password\",\"username\":\"admin\",\"password\":\"Admin#123456\",\"captchaId\":\"$CID\",\"captchaCode\":\"$CODE\"}" \
+    | sed -n 's/.*"tokenValue":"\([^"]*\)".*/\1/p')
+  if [ -n "$TOKEN" ]; then
+    curl -s -X POST http://localhost/api/v1/admin/search/sync -H "Authorization: Bearer $TOKEN" | head -c 300; echo
+    echo "   同步后索引量: $(curl -s http://localhost:9200/scenic_spot/_count)"
+  else
+    echo "   [提醒] 自动同步未成功（登录未通过），请手动执行 README 第 6 步"
+  fi
+else
+  echo "   scenic_spot 现有 $COUNT 条，跳过同步"
+fi
 
 cat <<'EOF'
 
