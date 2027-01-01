@@ -410,13 +410,34 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 .hot-words {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
   font-size: 13px;
   margin-bottom: 16px;
 }
 
+/* 热门/最近词 chip 化：圆角药丸 + hover 浮起，替换裸链接（与首页推荐 chip 同款） */
+.hot-words :deep(.el-link),
+.hot-words :deep(.el-link .el-link__inner) {
+  font-size: 13px;
+}
+
+.hot-words :deep(.el-link) {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border, #e3e8f0);
+  background: rgba(255, 255, 255, 0.85);
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.hot-words :deep(.el-link:hover) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(47, 111, 237, 0.14);
+  background: #fff;
+}
+
 .hot-label {
-  color: #6b7a90;
+  color: var(--ink-2, #6b7a90);
 }
 
 .recent-clear {

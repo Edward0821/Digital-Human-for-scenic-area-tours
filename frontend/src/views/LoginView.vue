@@ -173,7 +173,18 @@ async function doReset() {
 <template>
   <div class="login-wrap">
     <div class="card">
-      <h1>景区导览 AI 数字人</h1>
+      <div class="brand-lockup">
+        <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 20 L9 8 L13 14 L17 5 L21 20 Z" fill="url(#lgl)" />
+          <defs>
+            <linearGradient id="lgl" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#3b82c4" />
+              <stop offset="1" stop-color="#2e9e6b" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <h1>景区导览 AI 数字人系统</h1>
+      </div>
       <p class="subtitle">登录后可体验问答、搜索与个性化推荐</p>
       <div class="tabs">
         <button :class="{ active: mode === 'login' }" @click="mode = 'login'">登录</button>
@@ -294,35 +305,61 @@ async function doReset() {
 </template>
 
 <style scoped>
-/* 视觉美化：景区渐变背景 + 卡片阴影，与全站白卡风格统一 */
+/* 视觉美化：全局渐变背景由 App.layout 提供，卡片吃全站设计变量（与首页/搜索页同体系） */
 .login-wrap {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 60px 16px 40px;
+  padding: 56px 16px 40px;
 }
 .card {
-  width: 400px; background: #fff; border: 1px solid #e3e8f0; border-radius: 12px;
-  padding: 28px 26px; display: flex; flex-direction: column; gap: 12px;
-  box-shadow: 0 8px 28px rgba(31, 58, 95, 0.10);
+  width: 400px; background: var(--card-bg, #fff); border: 1px solid var(--card-border, #e3e8f0);
+  border-radius: 18px; padding: 30px 28px; display: flex; flex-direction: column; gap: 12px;
+  box-shadow: var(--shadow-hover, 0 8px 28px rgba(31, 58, 95, 0.10));
 }
+.brand-lockup { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.brand-logo { width: 30px; height: 30px; flex-shrink: 0; }
 .card h1 {
-  margin: 0 0 4px; font-size: 20px; color: #1f3a5f; text-align: center; letter-spacing: 2px;
+  margin: 0; font-size: 19px; letter-spacing: 1px;
+  background: linear-gradient(100deg, var(--brand, #2f6fed) 15%, #2e9e6b 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.card .subtitle { margin: 0 0 8px; font-size: 12px; color: #8a94a6; text-align: center; }
+.card .subtitle { margin: 0 0 8px; font-size: 12px; color: var(--ink-2, #8a94a6); text-align: center; }
 .tabs, .way-switch { display: flex; gap: 8px; }
 .tabs button, .way-switch button {
-  flex: 1; padding: 8px; border: 1px solid #dbe2ee; background: #f6f8fb; border-radius: 6px; cursor: pointer;
+  flex: 1; padding: 8px; border: 1px solid var(--card-border, #dbe2ee); background: #f6f8fb;
+  color: var(--ink-2, #5b6b85);
+  border-radius: 999px; cursor: pointer; font-size: 13px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.tabs button.active, .way-switch button.active { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+.tabs button:hover, .way-switch button:hover { color: var(--brand, #2f6fed); border-color: rgba(47, 111, 237, 0.35); }
+.tabs button.active, .way-switch button.active {
+  background: linear-gradient(135deg, #2f6fed, #5a8cf5); color: #fff; border-color: transparent;
+  box-shadow: 0 2px 10px rgba(47, 111, 237, 0.3);
+}
 input {
-  padding: 10px; border: 1px solid #dbe2ee; border-radius: 6px; font-size: 14px; box-sizing: border-box; width: 100%;
+  padding: 11px 13px; border: 1px solid var(--card-border, #dbe2ee); border-radius: 10px;
+  font-size: 14px; box-sizing: border-box; width: 100%; color: var(--ink, #1c2b45);
+  outline: none; background: rgba(255, 255, 255, 0.9);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
+input:focus { border-color: var(--brand, #2f6fed); box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.13); }
 .captcha-row { display: flex; gap: 8px; align-items: center; }
 .captcha-row input { flex: 1; }
-.captcha-row img { height: 40px; border-radius: 6px; cursor: pointer; }
-.primary { padding: 10px; background: #2f6fed; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
-.ghost { background: #fff; color: #2f6fed; border: 1px solid #2f6fed; border-radius: 6px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
+.captcha-row img { height: 40px; border-radius: 8px; cursor: pointer; }
+.primary {
+  padding: 11px; border: none; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(135deg, #2f6fed, #5a8cf5); color: #fff; font-weight: 600; font-size: 14px;
+  box-shadow: 0 4px 14px rgba(47, 111, 237, 0.32);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(47, 111, 237, 0.4); }
+.ghost {
+  background: #fff; color: var(--brand, #2f6fed); border: 1px solid rgba(47, 111, 237, 0.4);
+  border-radius: 999px; padding: 8px 12px; cursor: pointer; white-space: nowrap; font-size: 13px;
+}
+.ghost:hover:not(:disabled) { background: var(--brand-soft, #eef4fe); }
+.ghost:disabled { opacity: 0.6; cursor: not-allowed; }
 .ok { color: #1fa667; font-size: 13px; margin: 0; }
 .err { color: #d93026; font-size: 13px; margin: 0; }
 /* 失焦校验的行内错误：正常间距贴在框下方（负 margin 会让提示夹在两个输入框中间显挤） */
