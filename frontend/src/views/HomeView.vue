@@ -4,7 +4,7 @@
  * - 热门景点卡片：数据从硬编码数组切真 → SPOT-1 分页接口（取前 8 条展示），
  *   itemId 由前端代号（ldf-buddha 等）切换为 spot_id（scenic_spot.id，字符串防 2^53），
  *   ⚠️ 埋点/点赞/画像的 itemId 随之同源化，切换时机群里对齐（追加一协调点）
- * - 卡片点击进详情：SPOT-2 详情弹层（intro/history/culture），弹层内"去问问数字人"跳 /chat
+ * - 卡片点击进详情：SPOT-2 详情弹层（公共组件 SpotDetailDialog），弹层内"问 AI 导览"跳 /chat
  * - 行为埋点保持：expose 曝光 / click 点击 / like 点赞——画像路；
  *   点赞的审计路走后端 AOP 操作日志，两路口径不混
  * - "猜你想看"推荐位：定时器每 30s 调 REC-1 推荐接口（Flink 画像），
@@ -14,9 +14,10 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { http } from '../api/http'
-import { fetchSpots, fetchSpotDetail } from '../api/spot'
+import { fetchSpots } from '../api/spot'
 import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike, trackUnlike } from '../utils/track'
 import { coverStyle } from '../utils/cover'
+import SpotDetailDialog from '../components/SpotDetailDialog.vue'
 
 const router = useRouter()
 const question = ref('')
@@ -57,28 +58,18 @@ function enterHome() {
   for (const s of spots.value) trackExpose(s.itemId)
 }
 
-// ---- 景点详情弹层（SPOT-2） ----
+// ---- 景点详情弹层（SPOT-2，公共组件 components/SpotDetailDialog.vue，搜索页/个人中心共用） ----
 const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detail = ref(null)
+const detailId = ref('')
+const detailName = ref('')
+const detailIntro = ref('')
 
-async function openDetail(s) {
+function openDetail(s) {
   trackClick(s.itemId)
+  detailId.value = s.itemId
+  detailName.value = s.name
+  detailIntro.value = s.desc || '' // 卡片已有简介先展示，SPOT-2 详情由弹层自取
   detailVisible.value = true
-  detail.value = { name: s.name, intro: s.desc, history: null, culture: null } // 先渲染卡片已知信息
-  detailLoading.value = true
-  try {
-    detail.value = await fetchSpotDetail(s.itemId)
-  } catch {
-    // 详情拉取失败：保留列表已知信息展示，不阻塞（游客仍可继续提问）
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-function askDetail() {
-  const q = detail.value ? `介绍一下${detail.value.name}` : ''
-  router.push({ path: '/chat', query: q ? { q } : {} })
 }
 
 // ---- 猜你想看（REC-1，30s 轮询；无画像/接口未上线 → 空数组 → 隐藏空壳） ----
@@ -222,32 +213,13 @@ onUnmounted(() => clearInterval(recTimer))
       </div>
     </div>
 
-    <!-- 景点详情弹层：SPOT-2（intro / history / culture，文案源自官方语料） -->
-    <div v-if="detailVisible" class="detail-mask" @click.self="detailVisible = false">
-      <div class="detail-dialog">
-        <button class="detail-close" @click="detailVisible = false">×</button>
-        <h3>{{ detail?.name }}</h3>
-        <p v-if="detailLoading" class="detail-loading">加载中…</p>
-        <template v-else-if="detail">
-          <section v-if="detail.intro">
-            <h4>简介</h4>
-            <p>{{ detail.intro }}</p>
-          </section>
-          <section v-if="detail.history">
-            <h4>历史沿革</h4>
-            <p>{{ detail.history }}</p>
-          </section>
-          <section v-if="detail.culture">
-            <h4>文化特色</h4>
-            <p>{{ detail.culture }}</p>
-          </section>
-          <p v-if="!detail.intro && !detail.history && !detail.culture" class="detail-loading">
-            暂无详情内容
-          </p>
-        </template>
-        <button class="detail-ask" @click="askDetail">去问问数字人</button>
-      </div>
-    </div>
+    <!-- 景点详情弹层：SPOT-2 公共组件（intro/history/culture + 问 AI 导览） -->
+    <SpotDetailDialog
+      v-model="detailVisible"
+      :item-id="detailId"
+      :name="detailName"
+      :intro="detailIntro"
+    />
   </section>
 </template>
 
@@ -353,30 +325,4 @@ onUnmounted(() => clearInterval(recTimer))
 .spot-like.liked { background: #d93026; color: #fff; }
 
 .fallback-hint { font-size: 12px; color: #b0700f; margin: -6px 0 10px; }
-
-/* 详情弹层：圆角加大 + 呼吸阴影 */
-.detail-mask {
-  position: fixed; inset: 0; background: rgba(20, 30, 50, .45);
-  backdrop-filter: blur(3px);
-  display: flex; align-items: center; justify-content: center; z-index: 50;
-}
-.detail-dialog {
-  position: relative; width: min(560px, 92vw); max-height: 78vh; overflow: auto;
-  background: #fff; border-radius: 18px; padding: 22px 24px; box-shadow: 0 8px 30px rgba(0,0,0,.2);
-}
-.detail-dialog h3 { margin: 0 0 10px; color: var(--ink); }
-.detail-dialog h4 { margin: 12px 0 4px; font-size: 14px; color: var(--brand); }
-.detail-dialog p { font-size: 13px; line-height: 1.7; color: var(--ink-2); margin: 0; }
-.detail-loading { color: #99a; }
-.detail-close {
-  position: absolute; top: 12px; right: 14px; border: none; background: none;
-  font-size: 22px; color: #99a; cursor: pointer; line-height: 1;
-}
-.detail-ask {
-  margin-top: 16px; padding: 9px 22px; border: none; border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand), #5a8cf5); color: #fff; font-weight: 600;
-  cursor: pointer; box-shadow: 0 4px 14px rgba(47, 111, 237, 0.3);
-  transition: transform 0.15s;
-}
-.detail-ask:hover { transform: translateY(-1px); }
 </style>

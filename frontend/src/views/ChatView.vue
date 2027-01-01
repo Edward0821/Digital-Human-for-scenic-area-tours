@@ -452,7 +452,7 @@ onUnmounted(() => {
                 <div class="reco-title">📷 识别成功：{{ m.spotName }}（置信度 {{ Math.round(m.confidence * 100) }}%）</div>
                 <div class="reco-reason">{{ m.reason }}</div>
                 <div class="reco-intro" v-if="m.spot?.intro">{{ m.spot.intro }}</div>
-                <button class="reco-ask" @click="askSpot(m)">💬 问问数字人</button>
+                <button class="reco-ask" @click="askSpot(m)">💬 问 AI 导览</button>
               </template>
               <template v-else>
                 <div class="reco-title bad">❓ {{ m.spotName ? `识别到「${m.spotName}」但不在景点库` : '未能识别' }}</div>

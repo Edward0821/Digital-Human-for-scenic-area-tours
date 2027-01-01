@@ -24,7 +24,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchSearch, fetchSuggest, USE_MOCK } from '../api/search'
 import { fetchSpots } from '../api/spot'
 import { safeHighlight } from '../utils/highlight'
+import { trackClick } from '../utils/track'
 import { coverStyle } from '../utils/cover'
+import SpotDetailDialog from '../components/SpotDetailDialog.vue'
 
 const SEARCH_DEBOUNCE = 500 // SEARCH-1：停止输入 500ms 才发请求
 const SUGGEST_DEBOUNCE = 300 // SEARCH-2：联想更即时，每敲一个字符防抖 300ms
@@ -192,6 +194,18 @@ function onPageChange(p) {
   doSearch(p)
 }
 
+// ---- 结果卡片 → 景点详情弹层（SPOT-2 公共组件，与首页同款交互） ----
+const detailVisible = ref(false)
+const detailId = ref('')
+const detailName = ref('')
+
+function openDetail(item) {
+  trackClick(String(item.id)) // 点击埋点：itemId=spot_id，与首页口径一致
+  detailId.value = item.id
+  detailName.value = String(item.name || '').replace(/<\/?em>/g, '') // 纯名称（去高亮标签）
+  detailVisible.value = true
+}
+
 function onSizeChange(s) {
   size.value = s
   doSearch(1)
@@ -310,7 +324,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 
     <!-- 有结果：实景照片卡片（无照片的景点回退渐变色卡，见 utils/cover.js） -->
     <ul v-else-if="rows.length" class="result-list">
-      <li v-for="item in sortedRows" :key="item.id" class="result-item">
+      <li v-for="item in sortedRows" :key="item.id" class="result-item" @click="openDetail(item)">
         <div class="cover" :style="coverStyle(item.id, item.name)" aria-hidden="true"></div>
         <div class="result-body">
           <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
@@ -341,6 +355,15 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         @size-change="onSizeChange"
       />
     </div>
+
+    <p v-if="rows.length" class="click-hint">点击结果卡片可查看景点详情，或直接问 AI 导览</p>
+
+    <!-- 景点详情弹层：SPOT-2 公共组件（与首页同款，点击卡片打开） -->
+    <SpotDetailDialog
+      v-model="detailVisible"
+      :item-id="detailId"
+      :name="detailName"
+    />
   </div>
 </template>
 
@@ -349,6 +372,13 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 .search-view {
   max-width: 880px;
   margin: 0 auto;
+}
+
+.click-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-2, #6b7a90);
+  margin: 6px 0 20px;
 }
 
 .page-head h2 {
@@ -440,6 +470,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
   margin-bottom: 14px;
   box-shadow: var(--shadow-card, none);
   transition: transform 0.18s, box-shadow 0.18s;
+  cursor: pointer;
 }
 
 .result-item:hover {

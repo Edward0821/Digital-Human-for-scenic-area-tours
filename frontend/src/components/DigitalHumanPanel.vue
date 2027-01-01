@@ -127,7 +127,7 @@ async function speak(text, force = false) {
 /** 试听当前声音风格：固定短句立刻出声，切换风格后点一下即可对比云端真音色差异（绕过语音开关） */
 function previewVoice() {
   if (!voiceCode.value) return
-  speak('您好，我是景区数字人小导，很高兴为您讲解乐山大佛。', true)
+  speak('您好，我是 AI 导览小导，很高兴为您讲解乐山大佛。', true)
 }
 
 /** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
@@ -145,7 +145,7 @@ defineExpose({ speak })
   <el-card class="dh-panel" shadow="hover">
     <template #header>
       <div class="dh-header">
-        <span>数字人导览员</span>
+        <span>AI 导览员</span>
         <el-tag :type="speaking ? 'success' : 'info'" size="small" effect="light">
           {{ speaking ? '说话中…' : '待命中' }}
         </el-tag>
@@ -155,7 +155,7 @@ defineExpose({ speak })
     <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU）；
          形象字典切换真换立绘文件（CLASSIC 蓝制服 / LIVELY 橙白制服，未知 code 回退经典） -->
     <div class="dh-stage" :class="{ talking: speaking }">
-      <img class="dh-avatar" :src="avatarSrc" alt="数字人导览员形象" />
+      <img class="dh-avatar" :src="avatarSrc" alt="AI 导览员形象" />
       <span class="dh-halo" aria-hidden="true"></span>
     </div>
 
