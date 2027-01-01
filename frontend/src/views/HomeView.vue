@@ -16,6 +16,7 @@ import { useRouter } from 'vue-router'
 import { http } from '../api/http'
 import { fetchSpots, fetchSpotDetail } from '../api/spot'
 import { getTrackSessionId, trackAsk, trackClick, trackExpose, trackLike, trackUnlike } from '../utils/track'
+import { coverStyle } from '../utils/cover'
 
 const router = useRouter()
 const question = ref('')
@@ -174,8 +175,12 @@ onUnmounted(() => clearInterval(recTimer))
 
 <template>
   <section class="home">
-    <h1>游客问答</h1>
-    <p class="desc">支持文字、语音提问与拍照识景，回答由本地知识库检索增强保证准确性。</p>
+    <header class="hero">
+      <h1>景区导览 · 游客问答</h1>
+      <p class="desc">
+        支持文字、语音提问与拍照识景，回答由本地知识库检索增强保证准确性。
+      </p>
+    </header>
 
     <div class="ask-box">
       <input
@@ -205,11 +210,14 @@ onUnmounted(() => clearInterval(recTimer))
       </p>
       <div class="spot-grid">
         <div v-for="s in spots" :key="s.itemId" class="spot-card" @click="openDetail(s)">
-          <div class="spot-name">{{ s.name }}</div>
-          <div class="spot-desc">{{ s.desc }}</div>
-          <button class="spot-like" :class="{ liked: s.liked }" @click.stop="likeSpot(s)">
-            {{ s.liked ? '❤ 已赞' : '♡ 点赞' }}
-          </button>
+          <div class="spot-cover" :style="coverStyle(s.itemId)" aria-hidden="true"></div>
+          <div class="spot-body">
+            <div class="spot-name">{{ s.name }}</div>
+            <div class="spot-desc">{{ s.desc }}</div>
+            <button class="spot-like" :class="{ liked: s.liked }" @click.stop="likeSpot(s)">
+              {{ s.liked ? '❤ 已赞' : '♡ 点赞' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -245,90 +253,130 @@ onUnmounted(() => clearInterval(recTimer))
 
 <style scoped>
 .home {
-  max-width: 860px;
+  max-width: 920px;
   margin: 0 auto;
 }
 
-.desc {
-  color: #667;
+/* hero：渐变大标题 + 玻璃感副标（与导航/搜索页同一色系） */
+.hero { margin: 10px 0 4px; }
+.hero h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: 1px;
+  background: linear-gradient(100deg, var(--brand) 15%, #2e9e6b 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
+.hero .desc { color: var(--ink-2); margin: 8px 0 0; }
 
+/* ask-box：胶囊输入框 + 渐变按钮，聚焦时整条发光 */
 .ask-box {
   display: flex;
-  gap: 8px;
-  margin: 16px 0 24px;
+  gap: 10px;
+  margin: 22px 0 28px;
 }
-
 .ask-box input {
   flex: 1;
-  padding: 10px 12px;
-  border: 1px solid #ccd;
-  border-radius: 6px;
+  padding: 13px 18px;
+  font-size: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
-
+.ask-box input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(47, 111, 237, 0.14);
+}
 .ask-box button {
-  padding: 10px 24px;
+  padding: 12px 28px;
   border: none;
-  border-radius: 6px;
-  background: #2a6fdb;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--brand), #5a8cf5);
   color: #fff;
+  font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 4px 14px rgba(47, 111, 237, 0.32);
+  transition: transform 0.15s, box-shadow 0.15s;
 }
+.ask-box button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(47, 111, 237, 0.4); }
 
+/* 猜你想看：推荐 chip */
 .rec-card {
-  border: 1px solid #dbe9ff;
-  background: #f2f7ff;
-  border-radius: 8px;
+  border: 1px solid rgba(47, 111, 237, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: var(--radius);
   padding: 14px 18px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow-card);
 }
-.rec-card h3 { margin: 0 0 10px; }
-.rec-hint { font-size: 12px; color: #8a94a6; font-weight: normal; }
+.rec-card h3 { margin: 0 0 10px; color: var(--ink); }
+.rec-hint { font-size: 12px; color: var(--ink-2); font-weight: normal; }
 .rec-list { display: flex; gap: 8px; flex-wrap: wrap; }
 .rec-item {
-  padding: 8px 14px; border: 1px solid #bcd4f5; background: #fff; color: #2a6fdb;
-  border-radius: 18px; cursor: pointer; font-size: 13px;
+  padding: 7px 14px; border: 1px solid rgba(47, 111, 237, 0.24); background: #fff; color: var(--brand);
+  border-radius: 999px; cursor: pointer; font-size: 13px;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
 }
-.rec-item:hover { background: #2a6fdb; color: #fff; }
+.rec-item:hover { background: var(--brand); color: #fff; transform: translateY(-1px); }
 
-.spots h3 { margin: 8px 0 12px; }
+.spots h3 { margin: 8px 0 14px; color: var(--ink); }
 .spot-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;
-  margin-bottom: 24px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;
+  margin-bottom: 28px;
 }
+/* 卡片：上图（渐变封面）下文，hover 浮起 */
 .spot-card {
-  border: 1px solid #dde3ec; border-radius: 8px; padding: 14px; cursor: pointer;
-  background: #f7f9fc; transition: box-shadow .15s;
+  border: 1px solid var(--card-border); border-radius: var(--radius); overflow: hidden;
+  cursor: pointer; background: var(--card-bg); box-shadow: var(--shadow-card);
+  transition: transform 0.18s, box-shadow 0.18s;
+  display: flex; flex-direction: column;
 }
-.spot-card:hover { box-shadow: 0 2px 10px rgba(42, 111, 219, .18); }
-.spot-name { font-weight: 600; margin-bottom: 6px; }
-.spot-desc { font-size: 12px; color: #667; margin-bottom: 10px; line-height: 1.5; }
+.spot-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover); }
+.spot-cover { height: 96px; flex-shrink: 0; }
+.spot-body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
+.spot-name { font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+.spot-desc {
+  font-size: 12px; color: var(--ink-2); margin-bottom: 12px; line-height: 1.6; flex: 1;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .spot-like {
-  padding: 4px 12px; font-size: 12px; border: 1px solid #f2b3ad; background: #fff;
-  color: #d93026; border-radius: 14px; cursor: pointer;
+  align-self: flex-start;
+  padding: 5px 14px; font-size: 12px; border: 1px solid rgba(217, 48, 38, 0.35); background: #fff;
+  color: #d93026; border-radius: 999px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
+.spot-like:hover { background: rgba(217, 48, 38, 0.08); }
 .spot-like.liked { background: #d93026; color: #fff; }
 
 .fallback-hint { font-size: 12px; color: #b0700f; margin: -6px 0 10px; }
 
+/* 详情弹层：圆角加大 + 呼吸阴影 */
 .detail-mask {
   position: fixed; inset: 0; background: rgba(20, 30, 50, .45);
+  backdrop-filter: blur(3px);
   display: flex; align-items: center; justify-content: center; z-index: 50;
 }
 .detail-dialog {
   position: relative; width: min(560px, 92vw); max-height: 78vh; overflow: auto;
-  background: #fff; border-radius: 10px; padding: 20px 22px; box-shadow: 0 8px 30px rgba(0,0,0,.2);
+  background: #fff; border-radius: 18px; padding: 22px 24px; box-shadow: 0 8px 30px rgba(0,0,0,.2);
 }
-.detail-dialog h3 { margin: 0 0 10px; }
-.detail-dialog h4 { margin: 10px 0 4px; font-size: 14px; color: #2a6fdb; }
-.detail-dialog p { font-size: 13px; line-height: 1.7; color: #445; margin: 0; }
+.detail-dialog h3 { margin: 0 0 10px; color: var(--ink); }
+.detail-dialog h4 { margin: 12px 0 4px; font-size: 14px; color: var(--brand); }
+.detail-dialog p { font-size: 13px; line-height: 1.7; color: var(--ink-2); margin: 0; }
 .detail-loading { color: #99a; }
 .detail-close {
-  position: absolute; top: 10px; right: 12px; border: none; background: none;
+  position: absolute; top: 12px; right: 14px; border: none; background: none;
   font-size: 22px; color: #99a; cursor: pointer; line-height: 1;
 }
 .detail-ask {
-  margin-top: 16px; padding: 8px 20px; border: none; border-radius: 6px;
-  background: #2a6fdb; color: #fff; cursor: pointer;
+  margin-top: 16px; padding: 9px 22px; border: none; border-radius: 999px;
+  background: linear-gradient(135deg, var(--brand), #5a8cf5); color: #fff; font-weight: 600;
+  cursor: pointer; box-shadow: 0 4px 14px rgba(47, 111, 237, 0.3);
+  transition: transform 0.15s;
 }
+.detail-ask:hover { transform: translateY(-1px); }
 </style>

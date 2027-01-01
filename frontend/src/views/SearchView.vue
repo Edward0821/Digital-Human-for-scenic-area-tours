@@ -24,6 +24,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchSearch, fetchSuggest, USE_MOCK } from '../api/search'
 import { fetchSpots } from '../api/spot'
 import { safeHighlight } from '../utils/highlight'
+import { coverStyle } from '../utils/cover'
 
 const SEARCH_DEBOUNCE = 500 // SEARCH-1：停止输入 500ms 才发请求
 const SUGGEST_DEBOUNCE = 300 // SEARCH-2：联想更即时，每敲一个字符防抖 300ms
@@ -308,25 +309,28 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
       description="没有找到相关景点，换个关键词试试（如：瀑布）"
     />
 
-    <!-- 有结果 -->
+    <!-- 有结果：封面卡片（学长答辩点名"放点图片嘛"——CSS 渐变+SVG 山纹合成景区色系封面，离线安全） -->
     <ul v-else-if="rows.length" class="result-list">
       <li v-for="item in sortedRows" :key="item.id" class="result-item">
-        <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
-        <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
-        <p class="result-meta">
-          <span v-if="item.city" class="tag">{{ item.city }}</span>
-          <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag">
-            票价 ¥{{ item.tickets }}
-          </span>
-          <span v-if="item.score !== null && item.score !== undefined" class="score">
-            BM25 {{ Number(item.score).toFixed(2) }}
-          </span>
-          <span class="pid">ID {{ item.id }}</span>
-        </p>
-        <p
-          class="result-desc"
-          v-html="safeHighlight(item.highlight || item.intro || item.description || '')"
-        ></p>
+        <div class="cover" :style="coverStyle(item.id)" aria-hidden="true"></div>
+        <div class="result-body">
+          <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
+          <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
+          <p class="result-meta">
+            <span v-if="item.city" class="tag">{{ item.city }}</span>
+            <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag tag-price">
+              票价 ¥{{ item.tickets }}
+            </span>
+            <span v-if="item.score !== null && item.score !== undefined" class="score">
+              BM25 {{ Number(item.score).toFixed(2) }}
+            </span>
+            <span class="pid">ID {{ item.id }}</span>
+          </p>
+          <p
+            class="result-desc"
+            v-html="safeHighlight(item.highlight || item.intro || item.description || '')"
+          ></p>
+        </div>
       </li>
     </ul>
 
@@ -432,11 +436,33 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .result-item {
-  background: #fff;
-  border: 1px solid #e3e8f0;
-  border-radius: 8px;
-  padding: 16px 20px;
-  margin-bottom: 12px;
+  display: flex;
+  gap: 16px;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--card-border, #e3e8f0);
+  border-radius: var(--radius, 14px);
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-card, none);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+
+.result-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover, none);
+}
+
+/* 渐变封面块（视觉升级 12/27）：cover.js 按景点 id 生成景区色系，替代纯文字列表的"素" */
+.cover {
+  flex: 0 0 108px;
+  min-height: 108px;
+  border-radius: 10px;
+  align-self: stretch;
+}
+
+.result-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .result-title {
@@ -464,10 +490,17 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .tag {
-  background: #f0f4fb;
-  color: #2f6fed;
-  border-radius: 4px;
-  padding: 1px 8px;
+  background: var(--brand-soft, #f0f4fb);
+  color: var(--brand, #2f6fed);
+  border: 1px solid rgba(47, 111, 237, 0.18);
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+
+.tag-price {
+  background: #fff7ec;
+  color: #b3541e;
+  border-color: rgba(179, 84, 30, 0.22);
 }
 
 .score {
