@@ -249,7 +249,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         :fetch-suggestions="fetchSuggestions"
         :debounce="SUGGEST_DEBOUNCE"
         :trigger-on-focus="false"
-        placeholder="输入景点名称，如：瀑布 / 故宫 / 长城"
+        placeholder="输入景点名称，如：乐山大佛 / 灵宝塔 / 苏园"
         maxlength="50"
         clearable
         size="large"
@@ -322,7 +322,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <el-empty
       v-else-if="searched && !rows.length"
       class="state-card"
-      description="没有找到相关景点，换个关键词试试（如：瀑布）"
+      description="没有找到相关景点，换个关键词试试（如：大佛）"
     />
 
     <!-- 有结果：实景照片卡片（无照片的景点回退渐变色卡，见 utils/cover.js） -->

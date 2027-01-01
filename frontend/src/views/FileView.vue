@@ -464,18 +464,18 @@ onBeforeUnmount(() => wallObserver?.disconnect())
     <div class="grid">
       <!-- 卡片一：大文件分片上传 -->
       <section class="card">
-        <h3>① 大文件分片上传（问题 1/3/4）</h3>
-        <p class="hint">流程：spark-md5 分块计算 → init（秒传/续传判定）→ 3 并发 PUT 分片（单片 md5 校验）→ complete（缺片核对+重组+终校）</p>
+        <h3>① 大文件分片上传</h3>
+        <p class="hint">大文件自动分片并发上传，单片校验、服务端核对重组，支持秒传与断点续传。</p>
         <div class="row">
           <input type="file" accept=".pdf,.txt,.md,.docx" @change="pickBigFile" />
-          <button class="ghost" @click="makeDemoFile">生成 20MB 演示文件</button>
+          <button class="ghost" @click="makeDemoFile">生成 20MB 测试文件</button>
         </div>
         <div class="row">
           <label>分片大小：</label>
           <select v-model.number="chunkSizeMB">
             <option :value="5">5 MB（生产默认）</option>
             <option :value="1">1 MB</option>
-            <option :value="0.25">256 KB（演示用小分片）</option>
+            <option :value="0.25">256 KB（小分片）</option>
           </select>
           <label class="ml">
             <input type="checkbox" v-model="corruptEnabled" />
@@ -505,15 +505,15 @@ onBeforeUnmount(() => wallObserver?.disconnect())
 
       <!-- 卡片二：小文件批量上传 -->
       <section class="card">
-        <h3>② 小文件批量上传（问题 2）</h3>
-        <p class="hint">≤5MB 直传 /files/simple；批量 = 多选后前端并发循环调用（Promise.all）</p>
+        <h3>② 小文件批量上传</h3>
+        <p class="hint">小于 5MB 的文件直接上传；勾选多个文件后自动并发上传。</p>
         <div class="row">
           <input type="file" multiple accept=".pdf,.txt,.md,.docx,.jpg,.jpeg,.png,.webp" @change="pickSmallFiles" />
           <button :disabled="!smallFiles.length || smallUploading" @click="uploadSmall">
             {{ smallUploading ? '并发上传中…' : '批量上传' }}
           </button>
         </div>
-        <p class="hint">提速·③：选超 1MB 的图片会先走 canvas 压缩（quality 0.7、长边 1600px）再上传，日志可见压缩前后体积对比</p>
+        <p class="hint">超过 1MB 的图片自动压缩后上传，日志可见压缩前后体积对比。</p>
         <ul class="small-list">
           <li v-for="(item, i) in smallFiles" :key="i">
             <span>{{ item.file.name }}（{{ fmtSize(item.file.size) }}）{{ item.compressed ? '—— ' + item.compressed : '' }}</span>
@@ -524,8 +524,8 @@ onBeforeUnmount(() => wallObserver?.disconnect())
 
       <!-- 卡片三：下载 -->
       <section class="card">
-        <h3>③ 文件下载（问题 3/4/5）</h3>
-        <p class="hint">fetch 流式读取：进度 = 已收字节 / Content-Length；暂停后携带 Range: bytes=X- 续传（206）；接口无锁 + Range 分段支持高并发</p>
+        <h3>③ 文件下载</h3>
+        <p class="hint">下载支持实时进度与暂停续传，分段并发拉取速度更快。</p>
         <div class="row">
           <input v-model="manualId" placeholder="或输入文件 id" style="width:140px" />
           <button
@@ -553,8 +553,8 @@ onBeforeUnmount(() => wallObserver?.disconnect())
 
     <!-- 卡片四：图片懒加载墙（第十一周提速·②） -->
     <section ref="wallEl" class="card">
-      <h3>④ 图片懒加载墙（提速·②：loading="lazy" + IntersectionObserver 按需加载）</h3>
-      <p class="hint">F12 Network 面板验证：首屏只请求可视区内的图片，往下滚动才加载其余——"已加载 x/16" 实时计数。权限表格分页见"权限管理"页。</p>
+      <h3>④ 图片懒加载墙</h3>
+      <p class="hint">图片进入可视区域才发起加载，"已加载 x/16" 实时计数。</p>
       <div class="wall">
         <figure v-for="(img, i) in wallImages" :key="i">
           <img :data-src="img.src" loading="lazy" alt="景点示例图" @load="onImgLoad" />

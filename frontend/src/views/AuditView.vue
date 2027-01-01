@@ -185,7 +185,7 @@ onMounted(loadSystem)
         <input v-model="sysKeyword" placeholder="关键字搜索，如 Exception" @keyup.enter="loadSystem" />
         <button @click="loadSystem">{{ sysLoading ? '查询中…' : '查询' }}</button>
       </div>
-      <p class="hint">来源文件：<code>{{ sysFile || 'logs/scenic.log' }}</code>（服务端 tail 最新 200 行）</p>
+      <p class="hint">来源文件：<code>{{ sysFile || 'logs/scenic.log' }}</code>（服务端最新 200 行）</p>
       <div class="log-box">
         <div v-for="l in sysLines" :key="l.line" :class="['log-line', levelClass(l)]">
           <span class="lineno">{{ l.line }}</span>
