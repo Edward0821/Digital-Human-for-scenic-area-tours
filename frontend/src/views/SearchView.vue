@@ -73,6 +73,7 @@ function clearRecent() {
 
 const keyword = ref('')
 const rows = ref([])
+const hotSpots = ref([]) // 未搜索态的"探索景点"卡片（SPOT-1 全量数据，名称+简介+封面）
 const total = ref(0)
 const page = ref(1)
 const size = ref(PAGE_SIZE)
@@ -219,8 +220,10 @@ function onClear() {
 onMounted(async () => {
   try {
     const data = await fetchSpots({ page: 1, size: 6 })
-    const names = (data.list || []).map((s) => s.name).filter(Boolean)
+    const list = data.list || []
+    const names = list.map((s) => s.name).filter(Boolean)
     if (names.length) hotWords.value = names.slice(0, 6)
+    hotSpots.value = list // 未搜索态"探索景点"直接铺热门景点，页面不空、游客免打字
   } catch {
     // 景点接口不可达：保留兜底词，不影响搜索主链路
   }
@@ -232,7 +235,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 <template>
   <div class="search-view">
     <header class="page-head">
-      <h2>景点搜索</h2>
+      <h2 class="page-title">景点搜索</h2>
       <p class="sub">
         输入景点名称，实时联想补全，命中的关键字高亮显示。
         <span v-if="USE_MOCK" class="mock-flag">当前为本地 mock 数据</span>
@@ -246,7 +249,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         :fetch-suggestions="fetchSuggestions"
         :debounce="SUGGEST_DEBOUNCE"
         :trigger-on-focus="false"
-        placeholder="输入景点名称，如：瀑布 / 故宫 / 长城"
+        placeholder="输入景点名称，如：乐山大佛 / 灵宝塔 / 苏园"
         maxlength="50"
         clearable
         size="large"
@@ -319,7 +322,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <el-empty
       v-else-if="searched && !rows.length"
       class="state-card"
-      description="没有找到相关景点，换个关键词试试（如：瀑布）"
+      description="没有找到相关景点，换个关键词试试（如：大佛）"
     />
 
     <!-- 有结果：实景照片卡片（无照片的景点回退渐变色卡，见 utils/cover.js） -->
@@ -356,6 +359,25 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
       />
     </div>
 
+    <!-- 未搜索态：探索景点——热门景点封面卡直接铺出来，点击开详情（页面不空、游客免打字） -->
+    <section v-if="!searched && !loading && hotSpots.length" class="explore">
+      <h3>探索景点</h3>
+      <div class="explore-grid">
+        <div
+          v-for="s in hotSpots"
+          :key="s.id"
+          class="explore-card"
+          @click="openDetail(s)"
+        >
+          <div class="explore-cover" :style="coverStyle(s.id, s.name)" aria-hidden="true"></div>
+          <div class="explore-body">
+            <div class="explore-name">{{ s.name }}</div>
+            <div class="explore-desc">{{ s.intro || s.description || '点击查看详情' }}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <p v-if="rows.length" class="click-hint">点击结果卡片可查看景点详情，或直接问 AI 导览</p>
 
     <!-- 景点详情弹层：SPOT-2 公共组件（与首页同款，点击卡片打开） -->
@@ -379,6 +401,37 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
   font-size: 12px;
   color: var(--ink-2, #6b7a90);
   margin: 6px 0 20px;
+}
+
+/* 未搜索态"探索景点"：热门景点封面卡（与首页上图下文同款结构） */
+.explore h3 { margin: 26px 0 14px; color: var(--ink, #1c2b45); }
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.explore-card {
+  border: 1px solid var(--card-border, #e3e8f0);
+  border-radius: var(--radius, 14px);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--card-bg, #fff);
+  box-shadow: var(--shadow-card, none);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+.explore-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover, none); }
+.explore-cover { height: 92px; }
+.explore-body { padding: 12px 14px 14px; }
+.explore-name { font-weight: 700; margin-bottom: 6px; color: var(--ink, #1c2b45); }
+.explore-desc {
+  font-size: 12px;
+  color: var(--ink-2, #6b7a90);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .page-head h2 {
@@ -410,13 +463,34 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 .hot-words {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
   font-size: 13px;
   margin-bottom: 16px;
 }
 
+/* 热门/最近词 chip 化：圆角药丸 + hover 浮起，替换裸链接（与首页推荐 chip 同款） */
+.hot-words :deep(.el-link),
+.hot-words :deep(.el-link .el-link__inner) {
+  font-size: 13px;
+}
+
+.hot-words :deep(.el-link) {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border, #e3e8f0);
+  background: rgba(255, 255, 255, 0.85);
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.hot-words :deep(.el-link:hover) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(47, 111, 237, 0.14);
+  background: #fff;
+}
+
 .hot-label {
-  color: #6b7a90;
+  color: var(--ink-2, #6b7a90);
 }
 
 .recent-clear {

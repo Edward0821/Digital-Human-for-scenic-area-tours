@@ -31,9 +31,9 @@ onMounted(async () => {
 
 <template>
   <section class="admin">
-    <h1>管理后台</h1>
+    <h1 class="page-title">管理后台</h1>
     <p class="desc">
-      四大模块与《需求分析文档》功能架构图对应——报告与大屏点击直达，知识库与形象配置显示实时状态。
+      报告与大屏可点击直达，知识库与形象配置实时显示状态。
     </p>
     <div class="grid">
       <!-- 知识库管理：RAG 索引实时状态（不跳转，状态即画面） -->
@@ -41,7 +41,7 @@ onMounted(async () => {
         <h3>知识库管理 <span class="tag" :class="ragStatus?.ready ? 'ok' : 'off'">
           {{ ragStatus ? (ragStatus.ready ? '就绪' : '未就绪') : '加载中' }}
         </span></h3>
-        <p>讲解词、文史资料、FAQ 上传后按 300~500 字切片，向量化入 Redis RediSearch（HNSW）供问答检索增强。</p>
+        <p>讲解词、文史资料、FAQ 上传后自动切片并向量化，支撑问答检索增强。</p>
         <div class="stats" v-if="ragStatus">
           <span>语料切片 <b>{{ ragStatus.indexedDocs ?? '—' }}</b> 片</span>
           <span>向量维度 <b>{{ ragStatus.dim }}</b></span>
@@ -53,7 +53,7 @@ onMounted(async () => {
       <!-- 数字人形象管理：字典消费实况 -->
       <div class="card">
         <h3>数字人形象管理 <span class="tag ok">字典驱动</span></h3>
-        <p>形象与声音风格由 sys_dict 字典表驱动（公共功能字典化，不硬编码），聊天页下拉即时消费。</p>
+        <p>形象与声音风格由字典统一配置，聊天页选择后即时生效。</p>
         <div class="stats" v-if="appearanceCount !== null">
           <span>可选形象 <b>{{ appearanceCount }}</b> 种</span>
           <span>声音风格 <b>{{ voiceCount }}</b> 种</span>
@@ -64,13 +64,13 @@ onMounted(async () => {
       <!-- 游客感受度报告：直达 -->
       <router-link class="card link" to="/report">
         <h3>游客感受度报告 <span class="go">→</span></h3>
-        <p>总评价数与好评率（QA-2）、近 14 天满意度趋势、差评问题 Top5 × 热门问题交叉定位。</p>
+        <p>总评价数与好评率、近 14 天满意度趋势、差评问题 Top5 与热门问题交叉定位。</p>
       </router-link>
 
       <!-- 数据大屏：直达 -->
       <router-link class="card link" to="/dashboard">
         <h3>数据大屏 <span class="go">→</span></h3>
-        <p>今日 PV、累计问答数、端到端平均延迟、近 7 天问答量（ECharts）与满意度分布环形图，60 秒自动刷新。</p>
+        <p>今日访问量、累计问答数、端到端平均延迟、近 7 天问答量与满意度分布，60 秒自动刷新。</p>
       </router-link>
     </div>
   </section>

@@ -111,7 +111,7 @@ onMounted(() => {
 
 <template>
   <div class="perm-view">
-    <h2>权限与角色管理（RBAC：用户 → 角色 → 权限资源）</h2>
+    <h2 class="page-title">权限与角色管理</h2>
     <p v-if="msg" :class="ok ? 'banner ok' : 'banner err'">{{ msg }}</p>
 
     <div class="tabs">

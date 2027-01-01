@@ -148,7 +148,7 @@ onUnmounted(() => {
 <template>
   <div class="dashboard">
     <div class="dash-head">
-      <h2>景区导览数据大屏</h2>
+      <h2 class="page-title">景区导览数据大屏</h2>
       <div class="dash-head-right">
         <span class="dash-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 每 60 秒自动刷新</span>
         <span class="countdown" :class="{ busy: loading }">{{ loading ? '刷新中…' : `距下次刷新 ${countdown}s` }}</span>

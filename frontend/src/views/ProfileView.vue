@@ -206,7 +206,7 @@ onMounted(() => {
 <template>
   <div class="profile-view">
     <header class="page-head">
-      <h2>个人中心</h2>
+      <h2 class="page-title">个人中心</h2>
       <p class="sub">管理你的资料与账号安全</p>
     </header>
 
@@ -334,10 +334,6 @@ onMounted(() => {
   margin: 0;
   font-size: 26px;
   letter-spacing: 1px;
-  background: linear-gradient(100deg, var(--brand) 15%, #2e9e6b 85%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 .sub { color: var(--ink-2); margin: 8px 0 20px; }
 

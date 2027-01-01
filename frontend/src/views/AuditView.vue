@@ -165,7 +165,7 @@ onMounted(loadSystem)
 
 <template>
   <div class="audit-view">
-    <h2>审计中心（系统日志 / 操作日志 / 登录日志）</h2>
+    <h2 class="page-title">审计中心</h2>
     <p v-if="msg" :class="ok ? 'banner ok' : 'banner err'">{{ msg }}</p>
 
     <div class="tabs">
@@ -185,7 +185,7 @@ onMounted(loadSystem)
         <input v-model="sysKeyword" placeholder="关键字搜索，如 Exception" @keyup.enter="loadSystem" />
         <button @click="loadSystem">{{ sysLoading ? '查询中…' : '查询' }}</button>
       </div>
-      <p class="hint">来源文件：<code>{{ sysFile || 'logs/scenic.log' }}</code>（服务端 tail 最新 200 行）</p>
+      <p class="hint">来源文件：<code>{{ sysFile || 'logs/scenic.log' }}</code>（服务端最新 200 行）</p>
       <div class="log-box">
         <div v-for="l in sysLines" :key="l.line" :class="['log-line', levelClass(l)]">
           <span class="lineno">{{ l.line }}</span>

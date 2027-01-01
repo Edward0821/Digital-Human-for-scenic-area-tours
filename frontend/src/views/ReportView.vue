@@ -97,7 +97,7 @@ onMounted(load)
 <template>
   <div class="report">
     <div class="report-head">
-      <h2>游客满意度报告</h2>
+      <h2 class="page-title">游客满意度报告</h2>
       <div class="report-head-right">
         <span class="report-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 手动刷新</span>
         <button class="btn-refresh" :disabled="loading" @click="load">立即刷新</button>
@@ -186,9 +186,9 @@ onMounted(load)
       <h3>统计说明</h3>
       <ul>
         <li>好评率 = 好评 /（好评 + 差评）；未评价的问答不计入总数。</li>
-        <li>部分数据模块上线前，本页会自动降级或显示待上线提示，不显示假数据。</li>
+        <li>部分数据模块上线前，对应位置会显示待上线提示，不显示假数据。</li>
         <li>差评 TopN 与热门问题交叉分析：同时上榜的问题优先补语料、优化回答，形成"评价 → 定位 → 改进"闭环。</li>
-        <li>数据在进入页面和手动刷新时拉取，不做自动轮询——报告看结论不看瞬时值。</li>
+        <li>数据在进入页面和手动刷新时拉取，报告看结论不看瞬时值。</li>
       </ul>
     </section>
   </div>
