@@ -459,7 +459,7 @@ onBeforeUnmount(() => wallObserver?.disconnect())
 
 <template>
   <div class="file-view">
-    <h2>文件存储演示（大文件分片 / 小文件批量 / 断点续传 / 进度条）</h2>
+    <h2 class="page-title">文件存储</h2>
 
     <div class="grid">
       <!-- 卡片一：大文件分片上传 -->

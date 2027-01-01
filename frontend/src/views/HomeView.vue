@@ -167,7 +167,7 @@ onUnmounted(() => clearInterval(recTimer))
 <template>
   <section class="home">
     <header class="hero">
-      <h1>景区导览 · 游客问答</h1>
+      <h1 class="page-title">景区导览 · 游客问答</h1>
       <p class="desc">
         支持文字、语音提问与拍照识景，回答由本地知识库检索增强保证准确性。
       </p>
@@ -229,16 +229,12 @@ onUnmounted(() => clearInterval(recTimer))
   margin: 0 auto;
 }
 
-/* hero：渐变大标题 + 玻璃感副标（与导航/搜索页同一色系） */
+/* hero：大标题（渐变走全局 .page-title）+ 玻璃感副标（与导航/搜索页同一色系） */
 .hero { margin: 10px 0 4px; }
 .hero h1 {
   margin: 0;
   font-size: 30px;
   letter-spacing: 1px;
-  background: linear-gradient(100deg, var(--brand) 15%, #2e9e6b 85%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 .hero .desc { color: var(--ink-2); margin: 8px 0 0; }
 

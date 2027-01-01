@@ -165,7 +165,7 @@ onMounted(loadSystem)
 
 <template>
   <div class="audit-view">
-    <h2>审计中心（系统日志 / 操作日志 / 登录日志）</h2>
+    <h2 class="page-title">审计中心</h2>
     <p v-if="msg" :class="ok ? 'banner ok' : 'banner err'">{{ msg }}</p>
 
     <div class="tabs">

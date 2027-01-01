@@ -93,6 +93,14 @@ const navItems = computed(() => {
   --shadow-card: 0 1px 3px rgba(31, 58, 95, 0.06), 0 4px 16px rgba(31, 58, 95, 0.05);
   --shadow-hover: 0 4px 12px rgba(47, 111, 237, 0.16), 0 12px 32px rgba(31, 58, 95, 0.10);
 }
+
+/* 页面大标题统一渐变字（全站唯一标题样式，各页 h1/h2 挂 .page-title，不再各自为政） */
+.page-title {
+  background: linear-gradient(100deg, var(--brand) 15%, #2e9e6b 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 </style>
 
 <style scoped>

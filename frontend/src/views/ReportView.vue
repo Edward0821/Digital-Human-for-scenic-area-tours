@@ -97,7 +97,7 @@ onMounted(load)
 <template>
   <div class="report">
     <div class="report-head">
-      <h2>游客满意度报告</h2>
+      <h2 class="page-title">游客满意度报告</h2>
       <div class="report-head-right">
         <span class="report-meta">{{ lastUpdate ? `最近更新 ${lastUpdate}` : '加载中…' }} · 手动刷新</span>
         <button class="btn-refresh" :disabled="loading" @click="load">立即刷新</button>

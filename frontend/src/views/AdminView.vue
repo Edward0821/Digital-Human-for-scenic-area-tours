@@ -31,7 +31,7 @@ onMounted(async () => {
 
 <template>
   <section class="admin">
-    <h1>管理后台</h1>
+    <h1 class="page-title">管理后台</h1>
     <p class="desc">
       四大模块与《需求分析文档》功能架构图对应——报告与大屏点击直达，知识库与形象配置显示实时状态。
     </p>

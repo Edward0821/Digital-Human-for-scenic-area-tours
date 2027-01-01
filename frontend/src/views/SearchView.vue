@@ -235,7 +235,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 <template>
   <div class="search-view">
     <header class="page-head">
-      <h2>景点搜索</h2>
+      <h2 class="page-title">景点搜索</h2>
       <p class="sub">
         输入景点名称，实时联想补全，命中的关键字高亮显示。
         <span v-if="USE_MOCK" class="mock-flag">当前为本地 mock 数据</span>

@@ -185,7 +185,7 @@ async function doReset() {
           </defs>
         </svg>
         <h2 class="side-title">景区导览<br />AI 数字人系统</h2>
-        <p class="side-slogan">会讲故事的山，等你来问——乐山大佛景区的智能导览伴侣</p>
+        <p class="side-slogan">会讲故事的山，等你来问——乐山大佛景区智能导览</p>
         <ul class="side-features">
           <li>
             <span class="f-title">智能问答</span>
