@@ -154,9 +154,53 @@ export function trackExpose(itemId) {
   push('expose', itemId)
 }
 
-/** 点击：景点卡片/推荐位被点击 */
+/** 点击：景点卡片/推荐位被点击；同时记入本机浏览历史（个人中心"最近看过"数据源） */
 export function trackClick(itemId) {
   push('click', itemId)
+  recordViewed(itemId)
+}
+
+// ---- 本机浏览历史（个人中心"最近看过"）：纯 localStorage，与埋点上报互不影响 ----
+// 只记真实点击（trackClick）；曝光不记——首页一进来就给 8 张卡上报曝光，记曝光会把
+// "最近看过"污染成"最近打开过首页"。route:/qa: 前缀是页面级/提问级 itemId，一律不记。
+const VIEWED_KEY = 'scenic:recent-viewed'
+const VIEWED_MAX = 12
+
+function recordViewed(itemId) {
+  try {
+    const s = String(itemId ?? '')
+    if (!s || s.startsWith('route:') || s.startsWith('qa:')) return
+    let list = []
+    try {
+      list = JSON.parse(localStorage.getItem(VIEWED_KEY)) || []
+    } catch {
+      list = []
+    }
+    list = [{ itemId: s, ts: Date.now() }, ...list.filter((it) => it && it.itemId !== s)]
+      .slice(0, VIEWED_MAX)
+    localStorage.setItem(VIEWED_KEY, JSON.stringify(list))
+  } catch {
+    /* localStorage 不可用（隐私模式等）：静默失效 */
+  }
+}
+
+/** 读本机浏览历史（[{itemId, ts}]，最新在前） */
+export function getRecentViewed() {
+  try {
+    const list = JSON.parse(localStorage.getItem(VIEWED_KEY)) || []
+    return Array.isArray(list) ? list.filter((it) => it && it.itemId) : []
+  } catch {
+    return []
+  }
+}
+
+/** 清空本机浏览历史 */
+export function clearRecentViewed() {
+  try {
+    localStorage.removeItem(VIEWED_KEY)
+  } catch {
+    /* 同上，静默 */
+  }
 }
 
 /** 点赞（画像路，与 AOP 操作日志互为两路） */

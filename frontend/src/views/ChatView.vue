@@ -428,7 +428,7 @@ onUnmounted(() => {
 
 <template>
   <div class="chat-view">
-    <h2>实时问答（WebSocket：一次握手双向通信）</h2>
+    <h2>和小导聊聊 · 实时问答</h2>
     <p class="hint">
       会话 <code>{{ sessionId.slice(0, 8) }}…</code>
       <span :class="['dot', wsState]">{{ wsState === 'open' ? '已连接' : wsState === 'connecting' ? '连接中…' : '已断开（自动重连中）' }}</span>

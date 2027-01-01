@@ -15,7 +15,7 @@ import { ElMessage } from 'element-plus'
 import { http } from '../api/http'
 import { setLocalNickname } from '../api/auth'
 import { fetchSpots } from '../api/spot'
-import { getTrackSessionId } from '../utils/track'
+import { getRecentViewed, clearRecentViewed, getTrackSessionId } from '../utils/track'
 import { coverStyle } from '../utils/cover'
 import SpotDetailDialog from '../components/SpotDetailDialog.vue'
 
@@ -114,9 +114,9 @@ async function loadLikes() {
   try {
     const [{ data: likesRes }, spotsData] = await Promise.all([
       http.get('/scenic-spots/likes', { params: { sessionId: getTrackSessionId() } }),
-      fetchSpots({ page: 1, size: 100 }), // 名称映射：点赞可能超出首页 8 张卡，一次拉全量
+      loadSpotNames(),
     ])
-    const nameMap = new Map((spotsData.list || []).map((s) => [String(s.spot_id), s.name]))
+    const nameMap = spotsData
     likedSpots.value = (likesRes.data?.list || []).map((id) => ({
       itemId: String(id),
       name: nameMap.get(String(id)) || `景点 ${id}`,
@@ -124,6 +124,43 @@ async function loadLikes() {
   } catch {
     likedSpots.value = [] // 静默：点赞区留空态文案
   }
+}
+
+/** SPOT-1 拉全量景点做 itemId→名称映射（点赞/浏览历史共用，一次请求） */
+let spotNamePromise = null
+function loadSpotNames() {
+  spotNamePromise =
+    spotNamePromise ||
+    fetchSpots({ page: 1, size: 100 }).then(
+      (d) => new Map((d.list || []).map((s) => [String(s.spot_id), s.name])),
+    )
+  return spotNamePromise
+}
+
+// ---- 最近看过（trackClick 记录的本机浏览历史，localStorage 驱动） ----
+const viewedSpots = ref([])
+
+async function loadViewed() {
+  const items = getRecentViewed()
+  if (!items.length) {
+    viewedSpots.value = []
+    return
+  }
+  try {
+    const nameMap = await loadSpotNames()
+    viewedSpots.value = items.map((it) => ({
+      itemId: it.itemId,
+      name: nameMap.get(it.itemId) || `景点 ${it.itemId}`,
+      ts: it.ts,
+    }))
+  } catch {
+    viewedSpots.value = items.map((it) => ({ itemId: it.itemId, name: `景点 ${it.itemId}`, ts: it.ts }))
+  }
+}
+
+function clearViewed() {
+  clearRecentViewed()
+  viewedSpots.value = []
 }
 
 // ---- 我的问答（QA-3：登录按 userId，匿名按 sessionId；分页加载更多） ----
@@ -161,6 +198,7 @@ function qaTime(t) {
 onMounted(() => {
   loadMe()
   loadLikes()
+  loadViewed()
   loadQa(1)
 })
 </script>
@@ -221,6 +259,29 @@ onMounted(() => {
         </el-form>
       </section>
     </div>
+
+    <!-- 最近看过：本机真实点击历史（trackClick 记录，localStorage，最新在前，上限 12 个） -->
+    <section class="wide-card">
+      <div class="card-head">
+        <h3>最近看过</h3>
+        <el-link
+          v-if="viewedSpots.length"
+          type="danger"
+          underline="never"
+          class="clear-link"
+          @click="clearViewed"
+        >
+          清空
+        </el-link>
+      </div>
+      <p v-if="!viewedSpots.length" class="empty-tip">还没有浏览记录，点击景点卡片后会出现在这里</p>
+      <div v-else class="liked-grid">
+        <div v-for="s in viewedSpots" :key="s.itemId" class="liked-card" @click="openSpot(s)">
+          <div class="liked-cover" :style="coverStyle(s.itemId, s.name)" aria-hidden="true"></div>
+          <div class="liked-name">{{ s.name }}</div>
+        </div>
+      </div>
+    </section>
 
     <!-- 我的点赞：点赞过的景点卡片，点击开详情（SPOT-5 × SPOT-1 名称映射） -->
     <section class="wide-card">
@@ -304,6 +365,9 @@ onMounted(() => {
   margin-top: 18px;
 }
 .wide-card h3 { margin: 0 0 14px; color: var(--ink); }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.card-head h3 { margin: 0; }
+.clear-link { font-size: 12px; }
 .empty-tip { font-size: 13px; color: var(--ink-2); margin: 0; }
 
 .liked-grid {

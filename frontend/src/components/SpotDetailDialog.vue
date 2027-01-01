@@ -10,19 +10,19 @@ import { useRouter } from 'vue-router'
 import { fetchSpotDetail } from '../api/spot'
 
 const props = defineProps({
-  visible: Boolean,
+  modelValue: Boolean, // v-model 双向绑定显隐（Vue3 v-model 默认契约：modelValue / update:modelValue）
   itemId: { type: [String, Number], default: '' },
   name: { type: String, default: '' }, // 弹层标题：调用方传入，详情未返回前即显示
   intro: { type: String, default: '' }, // 可选：调用方已有的简介（如卡片 desc）
 })
-const emit = defineEmits(['update:visible'])
+const emit = defineEmits(['update:modelValue'])
 const router = useRouter()
 
 const loading = ref(false)
 const detail = ref(null)
 
 watch(
-  () => props.visible,
+  () => props.modelValue,
   async (v) => {
     if (!v) return
     detail.value = { intro: props.intro || '', history: null, culture: null }
@@ -44,9 +44,9 @@ function ask() {
 </script>
 
 <template>
-  <div v-if="visible" class="detail-mask" @click.self="emit('update:visible', false)">
+  <div v-if="modelValue" class="detail-mask" @click.self="emit('update:modelValue', false)">
     <div class="detail-dialog">
-      <button class="detail-close" @click="emit('update:visible', false)">×</button>
+      <button class="detail-close" @click="emit('update:modelValue', false)">×</button>
       <h3>{{ name }}</h3>
       <p v-if="loading" class="detail-loading">加载中…</p>
       <template v-else-if="detail">
