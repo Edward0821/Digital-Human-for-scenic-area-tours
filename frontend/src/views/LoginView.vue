@@ -172,7 +172,37 @@ async function doReset() {
 
 <template>
   <div class="login-wrap">
-    <div class="card">
+    <div class="login-panel">
+      <!-- 品牌叙事区：填补宽屏下表单左侧的空旷，讲清"这是什么产品" -->
+      <div class="brand-side">
+        <svg class="side-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 20 L9 8 L13 14 L17 5 L21 20 Z" fill="url(#lgb)" />
+          <defs>
+            <linearGradient id="lgb" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#3b82c4" />
+              <stop offset="1" stop-color="#2e9e6b" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <h2 class="side-title">景区导览<br />AI 数字人系统</h2>
+        <p class="side-slogan">会讲故事的山，等你来问——乐山大佛景区的智能导览伴侣</p>
+        <ul class="side-features">
+          <li>
+            <span class="f-title">智能问答</span>
+            <span class="f-desc">知识库检索增强，回答有据可依</span>
+          </li>
+          <li>
+            <span class="f-title">全文搜索</span>
+            <span class="f-desc">景点联想补全，关键字高亮</span>
+          </li>
+          <li>
+            <span class="f-title">个性推荐</span>
+            <span class="f-desc">根据你的浏览喜好推荐景点</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
       <div class="brand-lockup">
         <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 20 L9 8 L13 14 L17 5 L21 20 Z" fill="url(#lgl)" />
@@ -300,22 +330,63 @@ async function doReset() {
       </div>
 
       <p v-if="msg" :class="ok ? 'ok' : 'err'">{{ msg }}</p>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* 视觉美化：全局渐变背景由 App.layout 提供，卡片吃全站设计变量（与首页/搜索页同体系） */
+/* 视觉美化：左右分栏（品牌叙事 + 表单卡）垂直居中撑满视口，窄屏自动折叠为单列 */
 .login-wrap {
   display: flex;
   justify-content: center;
-  align-items: flex-start;
-  padding: 56px 16px 40px;
+  align-items: center;
+  min-height: calc(100vh - 60px); /* 视口高减导航，登录区占满首屏不显空 */
+  padding: 24px 16px;
 }
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  gap: 56px;
+  max-width: 960px;
+  width: 100%;
+}
+
+/* 品牌叙事区 */
+.brand-side { flex: 1; min-width: 0; }
+.side-logo { width: 44px; height: 44px; }
+.side-title {
+  margin: 14px 0 10px;
+  font-size: 30px;
+  line-height: 1.3;
+  letter-spacing: 1px;
+  background: linear-gradient(100deg, var(--brand, #2f6fed) 15%, #2e9e6b 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.side-slogan { margin: 0 0 22px; font-size: 14px; color: var(--ink-2, #5b6b85); line-height: 1.7; }
+.side-features {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.side-features li {
+  display: flex; flex-direction: column; gap: 2px;
+  padding-left: 14px; border-left: 3px solid rgba(47, 111, 237, 0.35);
+}
+.f-title { font-size: 14px; font-weight: 600; color: var(--ink, #1c2b45); }
+.f-desc { font-size: 12px; color: var(--ink-2, #5b6b85); }
+
 .card {
-  width: 400px; background: var(--card-bg, #fff); border: 1px solid var(--card-border, #e3e8f0);
+  width: 400px; flex-shrink: 0;
+  background: var(--card-bg, #fff); border: 1px solid var(--card-border, #e3e8f0);
   border-radius: 18px; padding: 30px 28px; display: flex; flex-direction: column; gap: 12px;
   box-shadow: var(--shadow-hover, 0 8px 28px rgba(31, 58, 95, 0.10));
+}
+
+/* 窄屏：品牌区隐藏、表单居中（保表单可用优先） */
+@media (max-width: 860px) {
+  .brand-side { display: none; }
+  .login-panel { justify-content: center; }
 }
 .brand-lockup { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .brand-logo { width: 30px; height: 30px; flex-shrink: 0; }

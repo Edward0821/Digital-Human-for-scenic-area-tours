@@ -73,6 +73,7 @@ function clearRecent() {
 
 const keyword = ref('')
 const rows = ref([])
+const hotSpots = ref([]) // 未搜索态的"探索景点"卡片（SPOT-1 全量数据，名称+简介+封面）
 const total = ref(0)
 const page = ref(1)
 const size = ref(PAGE_SIZE)
@@ -219,8 +220,10 @@ function onClear() {
 onMounted(async () => {
   try {
     const data = await fetchSpots({ page: 1, size: 6 })
-    const names = (data.list || []).map((s) => s.name).filter(Boolean)
+    const list = data.list || []
+    const names = list.map((s) => s.name).filter(Boolean)
     if (names.length) hotWords.value = names.slice(0, 6)
+    hotSpots.value = list // 未搜索态"探索景点"直接铺热门景点，页面不空、游客免打字
   } catch {
     // 景点接口不可达：保留兜底词，不影响搜索主链路
   }
@@ -356,6 +359,25 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
       />
     </div>
 
+    <!-- 未搜索态：探索景点——热门景点封面卡直接铺出来，点击开详情（页面不空、游客免打字） -->
+    <section v-if="!searched && !loading && hotSpots.length" class="explore">
+      <h3>探索景点</h3>
+      <div class="explore-grid">
+        <div
+          v-for="s in hotSpots"
+          :key="s.id"
+          class="explore-card"
+          @click="openDetail(s)"
+        >
+          <div class="explore-cover" :style="coverStyle(s.id, s.name)" aria-hidden="true"></div>
+          <div class="explore-body">
+            <div class="explore-name">{{ s.name }}</div>
+            <div class="explore-desc">{{ s.intro || s.description || '点击查看详情' }}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <p v-if="rows.length" class="click-hint">点击结果卡片可查看景点详情，或直接问 AI 导览</p>
 
     <!-- 景点详情弹层：SPOT-2 公共组件（与首页同款，点击卡片打开） -->
@@ -379,6 +401,37 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
   font-size: 12px;
   color: var(--ink-2, #6b7a90);
   margin: 6px 0 20px;
+}
+
+/* 未搜索态"探索景点"：热门景点封面卡（与首页上图下文同款结构） */
+.explore h3 { margin: 26px 0 14px; color: var(--ink, #1c2b45); }
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.explore-card {
+  border: 1px solid var(--card-border, #e3e8f0);
+  border-radius: var(--radius, 14px);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--card-bg, #fff);
+  box-shadow: var(--shadow-card, none);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+.explore-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover, none); }
+.explore-cover { height: 92px; }
+.explore-body { padding: 12px 14px 14px; }
+.explore-name { font-weight: 700; margin-bottom: 6px; color: var(--ink, #1c2b45); }
+.explore-desc {
+  font-size: 12px;
+  color: var(--ink-2, #6b7a90);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .page-head h2 {
