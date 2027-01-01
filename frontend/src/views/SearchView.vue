@@ -24,6 +24,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchSearch, fetchSuggest, USE_MOCK } from '../api/search'
 import { fetchSpots } from '../api/spot'
 import { safeHighlight } from '../utils/highlight'
+import { trackClick } from '../utils/track'
+import { coverStyle } from '../utils/cover'
+import SpotDetailDialog from '../components/SpotDetailDialog.vue'
 
 const SEARCH_DEBOUNCE = 500 // SEARCH-1：停止输入 500ms 才发请求
 const SUGGEST_DEBOUNCE = 300 // SEARCH-2：联想更即时，每敲一个字符防抖 300ms
@@ -191,6 +194,18 @@ function onPageChange(p) {
   doSearch(p)
 }
 
+// ---- 结果卡片 → 景点详情弹层（SPOT-2 公共组件，与首页同款交互） ----
+const detailVisible = ref(false)
+const detailId = ref('')
+const detailName = ref('')
+
+function openDetail(item) {
+  trackClick(String(item.id)) // 点击埋点：itemId=spot_id，与首页口径一致
+  detailId.value = item.id
+  detailName.value = String(item.name || '').replace(/<\/?em>/g, '') // 纯名称（去高亮标签）
+  detailVisible.value = true
+}
+
 function onSizeChange(s) {
   size.value = s
   doSearch(1)
@@ -219,8 +234,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <header class="page-head">
       <h2>景点搜索</h2>
       <p class="sub">
-        输入景点名称即可检索：停止输入 500ms 才发起请求（防抖），输入中每 300ms 给一次联想，
-        命中的关键字红色高亮。
+        输入景点名称，实时联想补全，命中的关键字高亮显示。
         <span v-if="USE_MOCK" class="mock-flag">当前为本地 mock 数据</span>
       </p>
     </header>
@@ -276,11 +290,11 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <div v-if="searched && !errorMsg" class="toolbar">
       <span class="total">共 <b>{{ total }}</b> 条结果</span>
       <el-select v-model="sortBy" size="small" class="sort-select">
-        <el-option label="按相关度（BM25 默认）" value="relevance" />
+        <el-option label="按相关度" value="relevance" />
         <el-option label="票价从低到高" value="priceAsc" :disabled="!hasPrice" />
         <el-option label="票价从高到低" value="priceDesc" :disabled="!hasPrice" />
       </el-select>
-      <span v-if="!hasPrice" class="hint">当前接口未返回票价字段，票价排序不可用（契约字段待后端补）</span>
+      <span v-if="!hasPrice" class="hint">票价信息暂未开放，暂时无法按票价排序</span>
     </div>
 
     <!-- 状态一：加载中 -->
@@ -308,25 +322,24 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
       description="没有找到相关景点，换个关键词试试（如：瀑布）"
     />
 
-    <!-- 有结果 -->
+    <!-- 有结果：实景照片卡片（无照片的景点回退渐变色卡，见 utils/cover.js） -->
     <ul v-else-if="rows.length" class="result-list">
-      <li v-for="item in sortedRows" :key="item.id" class="result-item">
-        <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
-        <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
-        <p class="result-meta">
-          <span v-if="item.city" class="tag">{{ item.city }}</span>
-          <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag">
-            票价 ¥{{ item.tickets }}
-          </span>
-          <span v-if="item.score !== null && item.score !== undefined" class="score">
-            BM25 {{ Number(item.score).toFixed(2) }}
-          </span>
-          <span class="pid">ID {{ item.id }}</span>
-        </p>
-        <p
-          class="result-desc"
-          v-html="safeHighlight(item.highlight || item.intro || item.description || '')"
-        ></p>
+      <li v-for="item in sortedRows" :key="item.id" class="result-item" @click="openDetail(item)">
+        <div class="cover" :style="coverStyle(item.id, item.name)" aria-hidden="true"></div>
+        <div class="result-body">
+          <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
+          <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
+          <p class="result-meta">
+            <span v-if="item.city" class="tag">{{ item.city }}</span>
+            <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag tag-price">
+              票价 ¥{{ item.tickets }}
+            </span>
+          </p>
+          <p
+            class="result-desc"
+            v-html="safeHighlight(item.highlight || item.intro || item.description || '')"
+          ></p>
+        </div>
       </li>
     </ul>
 
@@ -342,6 +355,15 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
         @size-change="onSizeChange"
       />
     </div>
+
+    <p v-if="rows.length" class="click-hint">点击结果卡片可查看景点详情，或直接问 AI 导览</p>
+
+    <!-- 景点详情弹层：SPOT-2 公共组件（与首页同款，点击卡片打开） -->
+    <SpotDetailDialog
+      v-model="detailVisible"
+      :item-id="detailId"
+      :name="detailName"
+    />
   </div>
 </template>
 
@@ -350,6 +372,13 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 .search-view {
   max-width: 880px;
   margin: 0 auto;
+}
+
+.click-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-2, #6b7a90);
+  margin: 6px 0 20px;
 }
 
 .page-head h2 {
@@ -432,11 +461,34 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .result-item {
-  background: #fff;
-  border: 1px solid #e3e8f0;
-  border-radius: 8px;
-  padding: 16px 20px;
-  margin-bottom: 12px;
+  display: flex;
+  gap: 16px;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--card-border, #e3e8f0);
+  border-radius: var(--radius, 14px);
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-card, none);
+  transition: transform 0.18s, box-shadow 0.18s;
+  cursor: pointer;
+}
+
+.result-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover, none);
+}
+
+/* 渐变封面块（视觉升级 12/27）：cover.js 按景点 id 生成景区色系，替代纯文字列表的"素" */
+.cover {
+  flex: 0 0 108px;
+  min-height: 108px;
+  border-radius: 10px;
+  align-self: stretch;
+}
+
+.result-body {
+  flex: 1;
+  min-width: 0;
 }
 
 .result-title {
@@ -464,10 +516,17 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
 }
 
 .tag {
-  background: #f0f4fb;
-  color: #2f6fed;
-  border-radius: 4px;
-  padding: 1px 8px;
+  background: var(--brand-soft, #f0f4fb);
+  color: var(--brand, #2f6fed);
+  border: 1px solid rgba(47, 111, 237, 0.18);
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+
+.tag-price {
+  background: #fff7ec;
+  color: #b3541e;
+  border-color: rgba(179, 84, 30, 0.22);
 }
 
 .score {

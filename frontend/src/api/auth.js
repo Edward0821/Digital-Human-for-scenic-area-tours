@@ -44,6 +44,7 @@ export function saveLogin(data) {
       userId: data.userId,
       username: data.username,
       role: data.role,
+      nickname: data.nickname || null,
     }))
   }
   refreshState()
@@ -73,6 +74,15 @@ export function isLoggedIn() {
 
 export function isAdmin() {
   return currentUser()?.role === 'ADMIN'
+}
+
+/** 更新本地登录态里的昵称（个人中心改名后同步导航显示，无需重新登录） */
+export function setLocalNickname(nickname) {
+  const user = currentUser()
+  if (!user) return
+  user.nickname = nickname
+  localStorage.setItem(KEY_USER, JSON.stringify(user))
+  refreshState()
 }
 
 export function clearLogin() {

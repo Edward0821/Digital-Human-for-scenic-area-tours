@@ -53,10 +53,11 @@ onMounted(async () => {
   }
 })
 
-/** 当前形象项（用于展示名与动效风格切换） */
+/** 当前形象项（用于动效风格展示） */
 const currentAppearance = computed(
   () => appearanceList.value.find((d) => d.code === appearanceCode.value) || null,
 )
+void currentAppearance // 预留：形象名后续可展示在面板（当前 UI 只随立绘切换）
 
 /**
  * 形象字典 code → 立绘文件（真换图，不是换色调）：
@@ -127,7 +128,7 @@ async function speak(text, force = false) {
 /** 试听当前声音风格：固定短句立刻出声，切换风格后点一下即可对比云端真音色差异（绕过语音开关） */
 function previewVoice() {
   if (!voiceCode.value) return
-  speak('您好，我是景区数字人小导，很高兴为您讲解乐山大佛。', true)
+  speak('您好，我是 AI 导览小导，很高兴为您讲解乐山大佛。', true)
 }
 
 /** 切换语音开关时顺手停掉当前播报（关掉就闭嘴，状态复位） */
@@ -145,7 +146,7 @@ defineExpose({ speak })
   <el-card class="dh-panel" shadow="hover">
     <template #header>
       <div class="dh-header">
-        <span>数字人导览员</span>
+        <span>AI 导览员</span>
         <el-tag :type="speaking ? 'success' : 'info'" size="small" effect="light">
           {{ speaking ? '说话中…' : '待命中' }}
         </el-tag>
@@ -155,15 +156,13 @@ defineExpose({ speak })
     <!-- 2D 形象：说话时做"呼吸灯 + 轻微起伏"两帧动效（CSS 实现，零 GPU）；
          形象字典切换真换立绘文件（CLASSIC 蓝制服 / LIVELY 橙白制服，未知 code 回退经典） -->
     <div class="dh-stage" :class="{ talking: speaking }">
-      <img class="dh-avatar" :src="avatarSrc" alt="数字人导览员形象" />
+      <img class="dh-avatar" :src="avatarSrc" alt="AI 导览员形象" />
       <span class="dh-halo" aria-hidden="true"></span>
     </div>
 
     <div class="dh-foot">
-      <span class="dh-name">
-        {{ currentAppearance ? `小导 · ${currentAppearance.name}` : '小导 · 乐山景区' }}
-      </span>
-      <el-switch v-model="voiceOn" size="small" active-text="语音" @change="toggleVoice" />
+      <span class="dh-name">小导 · 乐山景区</span>
+      <el-switch v-model="voiceOn" size="small" active-text="语音讲解" @change="toggleVoice" />
     </div>
 
     <!-- 字典驱动的形象/声音风格（卡 A-3）：数据来自 DICT-1，管理端改 sys_dict 即时生效 -->
@@ -174,7 +173,7 @@ defineExpose({ speak })
           v-model="appearanceCode"
           size="small"
           :disabled="!appearanceList.length"
-          placeholder="字典加载中"
+          placeholder="加载中…"
           style="width: 130px"
         >
           <el-option
@@ -192,7 +191,7 @@ defineExpose({ speak })
             v-model="voiceCode"
             size="small"
             :disabled="!voiceList.length"
-            placeholder="字典加载中"
+            placeholder="加载中…"
             style="width: 118px"
           >
             <el-option v-for="d in voiceList" :key="d.code" :label="d.name" :value="d.code" />

@@ -47,6 +47,13 @@ const router = createRouter({
       component: LoginView,
     },
     {
+      // 个人中心：昵称/密码自助修改（登录后可用，守卫为体验层，接口侧 Sa-Token 强校验）
+      path: '/profile',
+      name: 'profile',
+      component: () => import('../views/ProfileView.vue'),
+      meta: { requiresLogin: true },
+    },
+    {
       path: '/perm',
       name: 'perm',
       component: PermView,
@@ -81,6 +88,9 @@ const router = createRouter({
 router.beforeEach((to) => {
   if (to.meta.requiresAdmin && !isAdmin()) {
     return isLoggedIn() ? { path: '/' } : { path: '/login' }
+  }
+  if (to.meta.requiresLogin && !isLoggedIn()) {
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
   return true
 })

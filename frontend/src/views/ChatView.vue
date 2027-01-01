@@ -428,7 +428,7 @@ onUnmounted(() => {
 
 <template>
   <div class="chat-view">
-    <h2>实时问答（WebSocket：一次握手双向通信）</h2>
+    <h2>和小导聊聊 · 实时问答</h2>
     <p class="hint">
       会话 <code>{{ sessionId.slice(0, 8) }}…</code>
       <span :class="['dot', wsState]">{{ wsState === 'open' ? '已连接' : wsState === 'connecting' ? '连接中…' : '已断开（自动重连中）' }}</span>
@@ -452,7 +452,7 @@ onUnmounted(() => {
                 <div class="reco-title">📷 识别成功：{{ m.spotName }}（置信度 {{ Math.round(m.confidence * 100) }}%）</div>
                 <div class="reco-reason">{{ m.reason }}</div>
                 <div class="reco-intro" v-if="m.spot?.intro">{{ m.spot.intro }}</div>
-                <button class="reco-ask" @click="askSpot(m)">💬 问问数字人</button>
+                <button class="reco-ask" @click="askSpot(m)">💬 问 AI 导览</button>
               </template>
               <template v-else>
                 <div class="reco-title bad">❓ {{ m.spotName ? `识别到「${m.spotName}」但不在景点库` : '未能识别' }}</div>
