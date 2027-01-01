@@ -122,7 +122,7 @@ onMounted(() => {
 
     <!-- ① 权限资源 -->
     <section v-if="tab === 'perms'" class="card">
-      <h3>权限资源（菜单 / 按钮，权限资源 = URL）<small class="page-hint">—— 第十一周提速·②：表格分页（每页 {{ PAGE_SIZE }} 条）</small></h3>
+      <h3>权限资源（菜单 / 按钮）<small class="page-hint">—— 每页 {{ PAGE_SIZE }} 条</small></h3>
       <table>
         <thead><tr><th>ID</th><th>权限码</th><th>粒度</th><th>名称</th><th>URL</th><th>父级</th><th>状态</th></tr></thead>
         <tbody>

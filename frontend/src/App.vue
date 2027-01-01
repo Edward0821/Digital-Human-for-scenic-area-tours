@@ -62,13 +62,13 @@ const navItems = computed(() => {
             </linearGradient>
           </defs>
         </svg>
-        <span class="brand-text">景区导览服务 AI 数字人系统</span>
-        <span class="brand-group">第 7 组</span>
+        <span class="brand-text">景区导览 AI 数字人系统</span>
       </RouterLink>
       <nav>
         <RouterLink v-for="it in navItems" :key="it.to" :to="it.to">{{ it.label }}</RouterLink>
         <span v-if="authState.loggedIn" class="user-area">
-          <span class="user-chip">{{ authState.user.username }}</span>
+          <RouterLink to="/profile" class="profile-link">个人中心</RouterLink>
+          <span class="user-chip">{{ authState.user.nickname || authState.user.username }}</span>
           <a href="#" @click.prevent="logout">退出</a>
         </span>
         <RouterLink v-else to="/login" class="login-cta">登录 / 注册</RouterLink>
@@ -144,16 +144,6 @@ const navItems = computed(() => {
   letter-spacing: 0.5px;
 }
 
-.brand-group {
-  font-size: 11px;
-  color: var(--brand);
-  background: var(--brand-soft);
-  border: 1px solid rgba(47, 111, 237, 0.22);
-  border-radius: 999px;
-  padding: 1px 9px;
-  font-weight: 600;
-}
-
 nav {
   display: flex;
   align-items: center;
@@ -198,6 +188,10 @@ nav .user-area {
   border-radius: 999px;
   padding: 2px 10px;
   font-weight: 600;
+}
+
+.profile-link {
+  color: var(--ink-2);
 }
 
 nav .user-area a {

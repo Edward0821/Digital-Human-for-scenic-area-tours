@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,6 +65,19 @@ public class AuthController {
     @GetMapping("/me")
     public Result<Map<String, Object>> me() {
         return Result.success(authService.currentUser());
+    }
+
+    /** 更新个人资料（个人中心：昵称） */
+    @PutMapping("/profile")
+    public Result<Map<String, Object>> updateProfile(@Validated @RequestBody ProfileReq req) {
+        return Result.success(authService.updateProfile(req.nickname()));
+    }
+
+    /** 修改密码（个人中心：校验原密码后换新） */
+    @PutMapping("/password")
+    public Result<Map<String, Object>> changePassword(@Validated @RequestBody ChangePwdReq req) {
+        authService.changePassword(req.oldPassword(), req.newPassword());
+        return Result.success(Map.of("message", "密码已更新，下次登录请使用新密码"));
     }
 
     /** 图形验证码（PASSWORD 登录方式配套）：返回 captchaId + base64 图片 */
@@ -130,6 +144,19 @@ public class AuthController {
             @NotBlank(message = "邮箱不能为空")
             @Email(message = "邮箱格式不正确") String email,
             @NotBlank(message = "邮箱验证码不能为空") String emailCode,
+            @NotBlank(message = "新密码不能为空")
+            @Size(min = 6, max = 64, message = "密码长度 6~64 位") String newPassword) {
+    }
+
+    /** 个人资料更新请求（个人中心） */
+    public record ProfileReq(
+            @NotBlank(message = "昵称不能为空")
+            @Size(max = 30, message = "昵称最长 30 字符") String nickname) {
+    }
+
+    /** 修改密码请求（个人中心：需旧密码校验，防会话被劫持后直接换密） */
+    public record ChangePwdReq(
+            @NotBlank(message = "原密码不能为空") String oldPassword,
             @NotBlank(message = "新密码不能为空")
             @Size(min = 6, max = 64, message = "密码长度 6~64 位") String newPassword) {
     }

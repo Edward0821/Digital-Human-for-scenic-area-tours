@@ -194,7 +194,7 @@ onUnmounted(() => clearInterval(recTimer))
 
     <!-- 猜你想看：REC-1 推荐位（空数组/失败自动隐藏，不显示空壳） -->
     <div v-if="recommends.length" class="rec-card">
-      <h3>猜你想看 <small class="rec-hint">—— 每 30 秒按你的浏览画像刷新（Flink 兴趣计算）</small></h3>
+      <h3>猜你想看 <small class="rec-hint">—— 根据你的浏览喜好为你推荐</small></h3>
       <div class="rec-list">
         <button v-for="r in recommends" :key="r.itemId" class="rec-item" @click="gotoChat(r.itemId)">
           {{ spots.find((s) => s.itemId === r.itemId)?.name || r.itemId }}
@@ -206,11 +206,11 @@ onUnmounted(() => clearInterval(recTimer))
     <div class="spots">
       <h3>热门景点</h3>
       <p v-if="usingFallback" class="fallback-hint">
-        景点接口暂不可达，以下为降级展示——启动后端后自动恢复真数据。
+        景点服务暂时不可用，请稍后刷新重试。
       </p>
       <div class="spot-grid">
         <div v-for="s in spots" :key="s.itemId" class="spot-card" @click="openDetail(s)">
-          <div class="spot-cover" :style="coverStyle(s.itemId)" aria-hidden="true"></div>
+          <div class="spot-cover" :style="coverStyle(s.itemId, s.name)" aria-hidden="true"></div>
           <div class="spot-body">
             <div class="spot-name">{{ s.name }}</div>
             <div class="spot-desc">{{ s.desc }}</div>

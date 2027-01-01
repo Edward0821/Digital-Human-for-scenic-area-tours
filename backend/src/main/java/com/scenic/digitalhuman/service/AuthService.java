@@ -178,6 +178,7 @@ public class AuthService {
         data.put("userId", user.getId());
         data.put("username", user.getUsername());
         data.put("role", user.getRole());
+        data.put("nickname", nicknameOf(user.getId(), user.getUsername()));
         return data;
     }
 
@@ -218,11 +219,12 @@ public class AuthService {
             data.put("userId", user.getId());
             data.put("username", user.getUsername());
             data.put("role", user.getRole());
+            data.put("nickname", nicknameOf(user.getId(), user.getUsername()));
         }
         return data;
     }
 
-    /** 当前登录用户信息（AUTH-4） */
+    /** 当前登录用户信息（AUTH-4）：昵称取游客档案（无档案回退用户名） */
     public Map<String, Object> currentUser() {
         long userId = StpUtil.getLoginIdAsLong();
         SysUser user = sysUserMapper.selectById(userId);
@@ -234,7 +236,59 @@ public class AuthService {
         data.put("username", user.getUsername());
         data.put("role", user.getRole());
         data.put("email", user.getEmail()); // 用户本人可见自己的邮箱（脱敏边界：他人不可见）
+        data.put("nickname", nicknameOf(userId, user.getUsername()));
         return data;
+    }
+
+    /** 昵称读取：游客档案优先，无档案（如 ADMIN）回退用户名 */
+    private String nicknameOf(long userId, String fallback) {
+        Visitor visitor = visitorMapper.selectById(userId);
+        String nickname = visitor != null ? visitor.getNickname() : null;
+        return nickname == null || nickname.isBlank() ? fallback : nickname;
+    }
+
+    /**
+     * 更新个人资料（个人中心）：目前支持昵称。
+     * 游客档案不存在（ADMIN 等无 visitor 行的主体）则按项目口径补建一行（visitor.id = user.id）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> updateProfile(String nickname) {
+        long userId = StpUtil.getLoginIdAsLong();
+        String trimmed = nickname.trim();
+        Visitor visitor = visitorMapper.selectById(userId);
+        if (visitor == null) {
+            visitor = new Visitor();
+            visitor.setId(userId);
+            visitor.setUserId(userId);
+            visitor.setNickname(trimmed);
+            visitor.setInterestTags(List.of());
+            visitorMapper.insert(visitor);
+        } else {
+            visitor.setNickname(trimmed);
+            visitorMapper.updateById(visitor);
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("nickname", trimmed);
+        return data;
+    }
+
+    /**
+     * 修改密码（个人中心）：先校验旧密码（BCrypt matches，防会话劫持后直接换密），
+     * 通过后写入新密码。成功后不强制下线（当前会话仍有效），下次登录用新密码。
+     */
+    public void changePassword(String oldPassword, String newPassword) {
+        long userId = StpUtil.getLoginIdAsLong();
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
+        }
+        if (!encoder.matches(oldPassword, user.getPassword())) {
+            throw new BizException(ErrorCode.BAD_CREDENTIALS, "原密码不正确");
+        }
+        SysUser update = new SysUser();
+        update.setId(userId);
+        update.setPassword(encoder.encode(newPassword));
+        sysUserMapper.updateById(update);
     }
 
     // ================= 邮箱验证码（邮箱登录 / 忘记密码两用） =================

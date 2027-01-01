@@ -220,8 +220,7 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <header class="page-head">
       <h2>景点搜索</h2>
       <p class="sub">
-        输入景点名称即可检索：停止输入 500ms 才发起请求（防抖），输入中每 300ms 给一次联想，
-        命中的关键字红色高亮。
+        输入景点名称，实时联想补全，命中的关键字高亮显示。
         <span v-if="USE_MOCK" class="mock-flag">当前为本地 mock 数据</span>
       </p>
     </header>
@@ -277,11 +276,11 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
     <div v-if="searched && !errorMsg" class="toolbar">
       <span class="total">共 <b>{{ total }}</b> 条结果</span>
       <el-select v-model="sortBy" size="small" class="sort-select">
-        <el-option label="按相关度（BM25 默认）" value="relevance" />
+        <el-option label="按相关度" value="relevance" />
         <el-option label="票价从低到高" value="priceAsc" :disabled="!hasPrice" />
         <el-option label="票价从高到低" value="priceDesc" :disabled="!hasPrice" />
       </el-select>
-      <span v-if="!hasPrice" class="hint">当前接口未返回票价字段，票价排序不可用（契约字段待后端补）</span>
+      <span v-if="!hasPrice" class="hint">票价信息暂未开放，暂时无法按票价排序</span>
     </div>
 
     <!-- 状态一：加载中 -->
@@ -309,10 +308,10 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
       description="没有找到相关景点，换个关键词试试（如：瀑布）"
     />
 
-    <!-- 有结果：封面卡片（学长答辩点名"放点图片嘛"——CSS 渐变+SVG 山纹合成景区色系封面，离线安全） -->
+    <!-- 有结果：实景照片卡片（无照片的景点回退渐变色卡，见 utils/cover.js） -->
     <ul v-else-if="rows.length" class="result-list">
       <li v-for="item in sortedRows" :key="item.id" class="result-item">
-        <div class="cover" :style="coverStyle(item.id)" aria-hidden="true"></div>
+        <div class="cover" :style="coverStyle(item.id, item.name)" aria-hidden="true"></div>
         <div class="result-body">
           <!-- v-html 只吃 safeHighlight 的产物（只放行 <em>），见文件头 XSS 口径 -->
           <h3 class="result-title" v-html="safeHighlight(item.highlight_name || item.name)"></h3>
@@ -321,10 +320,6 @@ onBeforeUnmount(() => clearTimeout(timer)) // 离开页面清计时器，防止�
             <span v-if="item.tickets !== null && item.tickets !== undefined" class="tag tag-price">
               票价 ¥{{ item.tickets }}
             </span>
-            <span v-if="item.score !== null && item.score !== undefined" class="score">
-              BM25 {{ Number(item.score).toFixed(2) }}
-            </span>
-            <span class="pid">ID {{ item.id }}</span>
           </p>
           <p
             class="result-desc"
